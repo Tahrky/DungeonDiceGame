@@ -235,100 +235,139 @@ export function searchBestAttackExpectiminimax(
 ): AttackChoice {
     const rootPlayer = state.currentPlayer;
     const opponent = opposingPlayer(rootPlayer);
-    const config = state.expectiminimaxConfig ?? TACTICAL_SEARCH_CONFIGURATION;
-    const maxDepth =
-        "maxDepth" in config ? config.maxDepth : config.depth;
+    const configured = state.expectiminimaxConfig ?? TACTICAL_SEARCH_CONFIGURATION;
+    const config = {
+        maxDepth: "maxDepth" in configured ? configured.maxDepth : configured.depth,
+        branchWidth: configured.branchWidth,
+        nodeBudget: configured.nodeBudget,
+    };
+    const maxDepth = config.maxDepth;
     const stats = state.statistics[rootPlayer];
-    const candidates = getTacticalSearchCandidates(
-        state,
-        board,
-        rootPlayer,
-        choices,
-    ).slice(0, config.branchWidth);
     const cache = new Map<string, number>();
     let nodes = 0;
     let budgetReached = false;
     let selected = bestChoice;
-    let selectedScore = Number.NEGATIVE_INFINITY;
+    let completedDepth = 0;
 
     stats.searchDecisions++;
-    stats.positionsExplored += candidates.length;
-    stats.branchesExplored += candidates.length;
-    stats.nodesBeyondFirstThree += Math.max(0, candidates.length - 3);
-    stats.maxSearchDepthReached = Math.max(stats.maxSearchDepthReached, 1);
-
-    for (const candidate of candidates) {
+    for (let targetDepth = 1; targetDepth <= maxDepth; targetDepth++) {
         if (nodes >= config.nodeBudget) {
             budgetReached = true;
             break;
         }
-        nodes++;
-        const rootBranch = applyChoiceToClone(state, board, candidate);
-        if (!rootBranch) continue;
-        if (rootBranch.winner !== null) {
-            const decisive = getDecisiveScore(rootBranch.winner, rootPlayer);
-            if (decisive !== undefined && decisive > selectedScore) {
-                selected = candidate;
-                selectedScore = decisive;
+        const iterationSelected = bestChoice;
+        let iterationScore = Number.NEGATIVE_INFINITY;
+        let iterationComplete = true;
+        const candidates = getTacticalSearchCandidates(
+            state,
+            board,
+            rootPlayer,
+            choices,
+            config.branchWidth,
+        );
+        stats.positionsExplored += candidates.length;
+        stats.branchesExplored += candidates.length;
+        stats.nodesBeyondFirstThree += Math.max(0, candidates.length - 3);
+        let currentSelected = iterationSelected;
+
+        for (const candidate of candidates) {
+            if (nodes >= config.nodeBudget) {
+                budgetReached = true;
+                iterationComplete = false;
+                break;
             }
-            continue;
+            nodes++;
+            const rootBranch = applyChoiceToClone(state, board, candidate);
+            if (!rootBranch) continue;
+            if (rootBranch.winner !== null) {
+                const decisive = getDecisiveScore(rootBranch.winner, rootPlayer);
+                if (decisive !== undefined && decisive > iterationScore) {
+                    currentSelected = candidate;
+                    iterationScore = decisive;
+                }
+                continue;
+            }
+
+            let score = evaluatePosition(rootBranch, board, rootPlayer);
+            if (targetDepth >= 2) {
+                score = chanceValue(
+                    getExpectedAttackDiceOutcomes(rootBranch, opponent).map((outcome) => ({
+                        outcome,
+                        probability: outcome.probability,
+                    })),
+                    ({ attackDice }) => {
+                        if (nodes >= config.nodeBudget) {
+                            budgetReached = true;
+                            iterationComplete = false;
+                            return evaluatePosition(rootBranch, board, rootPlayer);
+                        }
+                        const replyState = cloneMatchState(rootBranch);
+                        prepareAttackPhase(replyState, opponent, attackDice);
+                        const replyChoices = getAvailableAttackChoices(
+                            replyState,
+                            board,
+                            undefined,
+                            false,
+                        );
+                        const replyCandidates = getTacticalSearchCandidates(
+                            replyState,
+                            board,
+                            opponent,
+                            replyChoices,
+                            config.branchWidth,
+                        );
+                        if (replyCandidates.length === 0) {
+                            return evaluatePosition(replyState, board, rootPlayer);
+                        }
+                        return minValue(replyCandidates, (reply) => {
+                            if (nodes >= config.nodeBudget) {
+                                budgetReached = true;
+                                iterationComplete = false;
+                                return evaluatePosition(replyState, board, rootPlayer);
+                            }
+                            nodes++;
+                            const replyBranch = applyChoiceToClone(replyState, board, reply);
+                            if (!replyBranch) return evaluatePosition(replyState, board, rootPlayer);
+                            if (replyBranch.winner !== null) {
+                                return getDecisiveScore(replyBranch.winner, rootPlayer) ??
+                                    evaluatePosition(replyBranch, board, rootPlayer);
+                            }
+                            const cacheKey = createSearchCacheKey(
+                                replyBranch,
+                                rootPlayer,
+                                targetDepth,
+                            );
+                            const cached = cache.get(cacheKey);
+                            if (cached !== undefined) {
+                                stats.transpositionsUsed++;
+                                return cached;
+                            }
+                            const evaluated = evaluatePosition(replyBranch, board, rootPlayer);
+                            cache.set(cacheKey, evaluated);
+                            stats.positionsExplored++;
+                            return evaluated;
+                        });
+                    },
+                );
+            }
+
+            if (score > iterationScore) {
+                currentSelected = candidate;
+                iterationScore = score;
+            }
         }
 
-        const score = chanceValue(
-            getExpectedAttackDiceOutcomes(rootBranch, opponent).map((outcome) => ({
-                outcome,
-                probability: outcome.probability,
-            })),
-            ({ attackDice }) => {
-                const replyState = cloneMatchState(rootBranch);
-                prepareAttackPhase(replyState, opponent, attackDice);
-                const replyChoices = getAvailableAttackChoices(replyState, board, undefined, false);
-                const replyCandidates = getTacticalSearchCandidates(
-                    replyState,
-                    board,
-                    opponent,
-                    replyChoices,
-                ).slice(0, config.branchWidth);
-                if (replyCandidates.length === 0) {
-                    return evaluatePosition(replyState, board, rootPlayer);
-                }
-
-                return minValue(replyCandidates, (reply) => {
-                    if (nodes >= config.nodeBudget) {
-                        budgetReached = true;
-                        return evaluatePosition(replyState, board, rootPlayer);
-                    }
-                    nodes++;
-                    const replyBranch = applyChoiceToClone(replyState, board, reply);
-                    if (!replyBranch) return evaluatePosition(replyState, board, rootPlayer);
-                    if (replyBranch.winner !== null) {
-                        return getDecisiveScore(replyBranch.winner, rootPlayer) ??
-                            evaluatePosition(replyBranch, board, rootPlayer);
-                    }
-
-                    const cacheKey = createSearchCacheKey(replyBranch, rootPlayer, 2);
-                    const cached = cache.get(cacheKey);
-                    if (cached !== undefined) {
-                        stats.transpositionsUsed++;
-                        return cached;
-                    }
-                    const evaluated = evaluatePosition(replyBranch, board, rootPlayer);
-                    cache.set(cacheKey, evaluated);
-                    stats.positionsExplored++;
-                    return evaluated;
-                });
-            },
-        );
-
-        if (score > selectedScore) {
-            selected = candidate;
-            selectedScore = score;
+        if (iterationComplete) {
+            completedDepth = targetDepth;
+            selected = currentSelected;
+        } else {
+            break;
         }
     }
 
     stats.searchNodes += nodes;
     stats.branchesExplored += nodes;
-    stats.maxSearchDepthReached = Math.max(stats.maxSearchDepthReached, maxDepth);
+    stats.maxSearchDepthReached = Math.max(stats.maxSearchDepthReached, completedDepth);
     if (budgetReached) stats.searchBudgetReached++;
     if (
         selected.attacker.id !== bestChoice.attacker.id ||
@@ -336,5 +375,46 @@ export function searchBestAttackExpectiminimax(
     ) {
         stats.decisionsChangedBySearch++;
     }
+    return selected;
+}
+
+export function searchBestAttackHybrid(
+    state: MatchState,
+    board: BoardDefinition,
+    choices: readonly AttackChoice[],
+    bestChoice: AttackChoice,
+): AttackChoice {
+    const configured = state.expectiminimaxConfig ?? TACTICAL_SEARCH_CONFIGURATION;
+    const config = {
+        maxDepth: "maxDepth" in configured ? configured.maxDepth : configured.depth,
+        branchWidth: configured.branchWidth,
+        nodeBudget: configured.nodeBudget,
+    };
+    const heuristicallyRanked = [...choices].sort(
+        (first, second) => second.score - first.score,
+    );
+    const heuristicBest = heuristicallyRanked[0] ?? bestChoice;
+    const initialWidth = Math.max(1, Math.ceil(config.branchWidth / 2));
+    const originalConfig = state.expectiminimaxConfig;
+
+    state.expectiminimaxConfig = { ...config, branchWidth: initialWidth };
+    let selected = searchBestAttackExpectiminimax(
+        state,
+        board,
+        heuristicallyRanked,
+        heuristicBest,
+    );
+
+    if (heuristicallyRanked.length > initialWidth) {
+        state.expectiminimaxConfig = { ...config, branchWidth: config.branchWidth };
+        selected = searchBestAttackExpectiminimax(
+            state,
+            board,
+            heuristicallyRanked,
+            selected,
+        );
+    }
+
+    state.expectiminimaxConfig = originalConfig;
     return selected;
 }

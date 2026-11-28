@@ -9,4 +9,7 @@ export {
     minValue,
     shouldStopSearch,
 } from "./expectiminimax";
-export { searchBestAttackExpectiminimax } from "./tacticalSearch";
+export {
+    searchBestAttackExpectiminimax,
+    searchBestAttackHybrid,
+} from "./tacticalSearch";

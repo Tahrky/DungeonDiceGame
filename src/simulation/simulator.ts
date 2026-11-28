@@ -164,6 +164,24 @@ function createMatch(
             state.summonPlacementPairs =
                 options.playerOptions?.[player]?.summonPlacementPairs ??
                 options.summonPlacementPairs === true;
+            const playerSearchOptions = options.playerOptions?.[player];
+            state.expectiminimaxConfig = {
+                maxDepth:
+                    playerSearchOptions?.expectiminimaxMaxDepth ??
+                    options.expectiminimaxMaxDepth ??
+                    state.expectiminimaxConfig?.maxDepth ??
+                    2,
+                branchWidth:
+                    playerSearchOptions?.expectiminimaxBranchWidth ??
+                    options.expectiminimaxBranchWidth ??
+                    state.expectiminimaxConfig?.branchWidth ??
+                    5,
+                nodeBudget:
+                    playerSearchOptions?.expectiminimaxNodeBudget ??
+                    options.expectiminimaxNodeBudget ??
+                    state.expectiminimaxConfig?.nodeBudget ??
+                    250,
+            };
             state.expectiminimax =
                 options.playerOptions?.[player]?.expectiminimax ??
                 (state.engines?.[player] === "heuristic"
@@ -226,10 +244,15 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                     !isPlainRecord(value) ||
                     Object.entries(value).some(
                         ([key, enabled]) =>
-                            (key !== "movementAttackCombos" &&
-                                key !== "summonPlacementPairs" &&
-                                key !== "expectiminimax") ||
-                            typeof enabled !== "boolean",
+                            (key === "movementAttackCombos" ||
+                                key === "summonPlacementPairs" ||
+                                key === "expectiminimax")
+                                ? typeof enabled !== "boolean"
+                                : (key === "expectiminimaxMaxDepth" ||
+                                      key === "expectiminimaxBranchWidth" ||
+                                      key === "expectiminimaxNodeBudget")
+                                  ? !Number.isInteger(enabled) || (enabled as number) < 1
+                                  : true,
                     ),
             )
         ) {

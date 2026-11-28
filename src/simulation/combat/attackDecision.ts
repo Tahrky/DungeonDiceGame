@@ -10,7 +10,10 @@ import {
     serializeAttackChoice,
 } from "./attackChoices";
 import { executeAttack } from "./attackExecution";
-import { searchBestAttack, searchBestAttackExpectiminimax } from "./tacticalSearch";
+import {
+    searchBestAttackExpectiminimax,
+    searchBestAttackHybrid,
+} from "./tacticalSearch";
 import type { BotAction } from "../botAction";
 
 function recordAttackDecision(
@@ -41,6 +44,8 @@ function selectAttack(
     bestChoice: AttackChoice,
 ): AttackChoice {
     const player = state.currentPlayer;
+    const engine = state.engines?.[player] ??
+        (state.expectiminimax === false ? "heuristic" : "minimax");
     const profile = state.profiles[player];
     if (choices.length === 1 || profile === "greedy") return bestChoice;
     if (choosesRandomActions(profile)) {
@@ -53,10 +58,15 @@ function selectAttack(
     ) {
         return bestChoice;
     }
-    if (state.expectiminimax) {
-        return searchBestAttackExpectiminimax(state, board, choices, bestChoice);
+    switch (engine) {
+        case "hybrid":
+            return searchBestAttackHybrid(state, board, choices, bestChoice);
+        case "minimax":
+            return searchBestAttackExpectiminimax(state, board, choices, bestChoice);
+        case "heuristic":
+        default:
+            return bestChoice;
     }
-    return searchBestAttack(state, board, choices, bestChoice);
 }
 
 export function chooseAttack(state: MatchState, board: BoardDefinition): AttackChoice | null {

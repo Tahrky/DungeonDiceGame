@@ -175,6 +175,20 @@ describe("combat de simulation", () => {
         expect(chooseAttack(state, board)).toBeNull();
     });
 
+    it("ne lance aucune recherche pour le moteur heuristic même si expectiminimax reste activé", () => {
+        const board = createCustomBoard(7, 7);
+        const state = createMatchState(true);
+        state.engines = { 1: "heuristic", 2: "heuristic" };
+        state.expectiminimax = true;
+
+        const choice = chooseAttack(state, board);
+
+        expect(choice).not.toBeNull();
+        expect(state.statistics[1].searchDecisions).toBe(0);
+        expect(state.statistics[1].searchNodes).toBe(0);
+        expect(state.statistics[1].maxSearchDepthReached).toBe(0);
+    });
+
     it("pondère les comptes de dés d’attaque selon les faces réellement disponibles", () => {
         const standardDice = getAttackDiceCountDistribution(6, false);
         const invocationExcludedDice = getAttackDiceCountDistribution(6, true);

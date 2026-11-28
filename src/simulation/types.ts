@@ -30,6 +30,9 @@ export interface PlayerSimulationOptions {
     movementAttackCombos?: boolean;
     summonPlacementPairs?: boolean;
     expectiminimax?: boolean;
+    expectiminimaxMaxDepth?: number;
+    expectiminimaxBranchWidth?: number;
+    expectiminimaxNodeBudget?: number;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {

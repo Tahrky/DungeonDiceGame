@@ -46,7 +46,7 @@ export function chanceValue<T>(
         totalProbability += probability;
         result += probability * evaluate(outcome);
     }
-    return totalProbability > 0 ? result / totalProbability : 0;
+    return totalProbability > 0 ? result : 0;
 }
 
 export function shouldStopSearch(context: SearchContext, config: ExpectiminimaxConfig): boolean {

@@ -59,8 +59,9 @@ export function getTacticalSearchCandidates(
     board: BoardDefinition,
     rootPlayer: PlayerId,
     choices: readonly AttackChoice[],
+    branchWidth: number = TACTICAL_SEARCH_CONFIGURATION.branchWidth,
 ): AttackChoice[] {
-    const topChoices = choices.slice(0, TACTICAL_SEARCH_CONFIGURATION.branchWidth);
+    const topChoices = choices.slice(0, branchWidth);
     if (!state.broaderAttackCandidates) return topChoices;
 
     const bestByAttacker = new Map<string, AttackChoice>();
