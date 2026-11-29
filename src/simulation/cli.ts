@@ -43,6 +43,15 @@ Options :
   --minimax-depth <n>  Profondeur Expectiminimax
   --minimax-nodes <n>  Budget de nœuds Expectiminimax
   --hybrid-depth <n>   Profondeur du moteur hybride
+  --fixed-search       Désactive l’allocation adaptative
+  --max-adaptive-nodes <n> Plafond du budget adaptatif
+  --critical-reserve <n> Réserve critique disponible par tour
+  --no-quiescence      Désactive la recherche de stabilisation tactique
+  --quiescence-depth <n> Profondeur de Quiescence Search
+  --quiescence-nodes <n> Budget de Quiescence Search
+  --strategic-time-budget <ms> Limite temporelle réelle d’une décision
+  --lightweight        Ne conserve pas l’historique détaillé
+  --aggregate          Retourne uniquement des records compacts
   --train-bots         Ajuste hors ligne les poids stratégiques des profils
   --training-profiles  Profils à entraîner, séparés par des virgules
   --training-mode <mode> Mode default, warmStart ou hybrid

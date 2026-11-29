@@ -57,6 +57,7 @@ export interface SimulationOptions extends BotDecisionOptions {
     playerOptions?: Partial<Record<PlayerId, PlayerSimulationOptions>>;
     measureTurnDurations?: boolean;
     lightweight?: boolean;
+    aggregate?: boolean;
     strategyWeights?: BotStrategyWeightMap;
     configurationFile?: string;
     deck1?: string[];
@@ -154,6 +155,7 @@ export interface PlayerSimulationStats {
                 routeAnalyses?: number;
                 cacheHits?: number;
                 cacheMisses?: number;
+                quiescenceCalls?: number;
             }
         >
     >;
@@ -240,6 +242,7 @@ export interface StrategicDecisionPerformance {
     cacheHits: number;
     cacheMisses: number;
     searchTimeMs: number;
+    quiescenceCalls: number;
 }
 
 export interface SimulationBatchResult {
@@ -261,4 +264,19 @@ export interface SimulationBatchResult {
         winsByProfile: Partial<Record<BotProfile, number>>;
     };
     matches: MatchResult[];
+    aggregate?: {
+        records: Array<
+            Pick<
+                MatchResult,
+                | "id"
+                | "seed"
+                | "startingPlayer"
+                | "profiles"
+                | "engines"
+                | "winner"
+                | "finishReason"
+                | "turns"
+            >
+        >;
+    };
 }

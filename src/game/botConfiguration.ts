@@ -20,6 +20,10 @@ export interface BotDecisionOptions {
     adaptiveBudgetEnabled?: boolean;
     maxAdaptiveNodeBudget?: number;
     reservedCriticalNodes?: number;
+    maxStrategicActionsPerTurn?: number;
+    quiescenceEnabled?: boolean;
+    quiescenceMaxDepth?: number;
+    quiescenceNodeBudget?: number;
     engine1?: BotEngineType;
     engine2?: BotEngineType;
 }
@@ -41,6 +45,10 @@ const OPTION_KEYS = new Set([
     "adaptiveBudgetEnabled",
     "maxAdaptiveNodeBudget",
     "reservedCriticalNodes",
+    "maxStrategicActionsPerTurn",
+    "quiescenceEnabled",
+    "quiescenceMaxDepth",
+    "quiescenceNodeBudget",
     "engine1",
     "engine2",
 ]);
@@ -62,6 +70,9 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             key === "strategicTimeBudgetMs"
             || key === "maxAdaptiveNodeBudget"
             || key === "reservedCriticalNodes"
+            || key === "maxStrategicActionsPerTurn"
+            || key === "quiescenceMaxDepth"
+            || key === "quiescenceNodeBudget"
         ) {
             if (
                 !Number.isInteger(option) ||
@@ -122,6 +133,18 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.reservedCriticalNodes === undefined
             ? {}
             : { reservedCriticalNodes: value.reservedCriticalNodes as number }),
+        ...(value.maxStrategicActionsPerTurn === undefined
+            ? {}
+            : { maxStrategicActionsPerTurn: value.maxStrategicActionsPerTurn as number }),
+        ...(value.quiescenceEnabled === undefined
+            ? {}
+            : { quiescenceEnabled: value.quiescenceEnabled === true }),
+        ...(value.quiescenceMaxDepth === undefined
+            ? {}
+            : { quiescenceMaxDepth: value.quiescenceMaxDepth as number }),
+        ...(value.quiescenceNodeBudget === undefined
+            ? {}
+            : { quiescenceNodeBudget: value.quiescenceNodeBudget as number }),
         ...(value.engine1 === undefined ? {} : { engine1: value.engine1 as BotEngineType }),
         ...(value.engine2 === undefined ? {} : { engine2: value.engine2 as BotEngineType }),
     };
@@ -157,5 +180,9 @@ export function createBotDecisionSettings(
         adaptiveBudgetEnabled: options.adaptiveBudgetEnabled ?? true,
         maxAdaptiveNodeBudget: options.maxAdaptiveNodeBudget,
         reservedCriticalNodes: options.reservedCriticalNodes,
+        maxStrategicActionsPerTurn: options.maxStrategicActionsPerTurn ?? 24,
+        quiescenceEnabled: options.quiescenceEnabled ?? true,
+        quiescenceMaxDepth: options.quiescenceMaxDepth ?? 1,
+        quiescenceNodeBudget: options.quiescenceNodeBudget ?? 40,
     };
 }

@@ -37,6 +37,10 @@ export interface MatchState {
     adaptiveBudgetEnabled?: boolean;
     maxAdaptiveNodeBudget?: number;
     reservedCriticalNodes?: number;
+    maxStrategicActionsPerTurn?: number;
+    quiescenceEnabled?: boolean;
+    quiescenceMaxDepth?: number;
+    quiescenceNodeBudget?: number;
     adaptiveBudgetSpentThisTurn?: number;
     nextTurnDice?: {
         count: number;

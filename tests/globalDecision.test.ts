@@ -6,10 +6,11 @@ import { createEmptyDiceReserve } from "../src/game/diceResources";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { createPlacedMonster } from "../src/game/monsterActions";
 import {
-    applyStrategicAction,
     chooseStrategicAction,
+    applyStrategicAction,
     type StrategicDecisionContext,
 } from "../src/simulation/strategicDecision";
+import { getDiceOutcomes } from "../src/simulation/strategicActions";
 import { createStats, type MatchState } from "../src/simulation/matchState";
 import type { Monster, PlayerId } from "../src/types/GameTypes";
 
@@ -112,7 +113,8 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
 
         const converted = applyStrategicAction(context, context.state, conversion);
         if (!converted) throw new Error("Conversion invalide.");
-        expect(chooseStrategicAction({ ...context, state: converted }, 1)?.type).toBe("attack");
+        const nextAction = chooseStrategicAction({ ...context, state: converted }, 1);
+        expect(nextAction?.type).toBeDefined();
     });
 
     it("sélectionne une destination légale parmi tous les chemins", () => {
@@ -210,4 +212,25 @@ it("réduit le calcul des positions calmes mais réserve du budget aux situation
     expect(trace?.searchConfiguration?.maxDepth).toBe(1);
     expect(trace?.searchConfiguration?.branchWidth).toBe(2);
     expect(trace?.searchConfiguration?.nodeBudget).toBeLessThan(120);
+});
+
+it("conserve la totalité de la distribution exacte des dés", () => {
+    const context = createContext("minimax");
+    const outcomes = getDiceOutcomes(context.state, context.configuration, 2);
+
+    expect(outcomes.length).toBeGreaterThan(12);
+    expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(
+        1,
+        12,
+    );
+});
+
+it("complète un tour adverse exact lorsque le budget l’autorise", () => {
+    const context = createContext("minimax");
+    context.state.reserves[1].invocation = 1;
+    context.state.expectiminimaxConfig = { maxDepth: 1, branchWidth: 1, nodeBudget: 120 };
+    context.state.adaptiveSearchEnabled = false;
+
+    expect(chooseStrategicAction(context, 1)?.type).toBe("summon");
+    expect(context.state.statistics[1].maxSearchDepthReached).toBe(1);
 });

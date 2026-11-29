@@ -24,6 +24,7 @@ const SIMULATION_OPTIONS = new Set([
     "--record-decisions",
     "--measure-turns",
     "--lightweight",
+    "--aggregate",
     "--complete-attack-phases",
     "--broader-attack-candidates",
     "--movement-attack-combos",
@@ -41,6 +42,9 @@ const SIMULATION_OPTIONS = new Set([
     "--fixed-search",
     "--max-adaptive-nodes",
     "--critical-reserve",
+    "--no-quiescence",
+    "--quiescence-depth",
+    "--quiescence-nodes",
     "--hybrid-depth",
     "--cross-profile",
     "--train-bots",
@@ -185,6 +189,12 @@ export function parseSimulationArguments(
     const reservedCriticalNodes = args.includes("--critical-reserve")
         ? readIntegerOption(args, "--critical-reserve", 250, 0, 100000)
         : undefined;
+    const quiescenceMaxDepth = args.includes("--quiescence-depth")
+        ? readIntegerOption(args, "--quiescence-depth", 1, 1, 5)
+        : undefined;
+    const quiescenceNodeBudget = args.includes("--quiescence-nodes")
+        ? readIntegerOption(args, "--quiescence-nodes", 40, 1, 10000)
+        : undefined;
     const hybridDepth = args.includes("--hybrid-depth")
         ? readIntegerOption(args, "--hybrid-depth", 2, 1, 10)
         : undefined;
@@ -212,11 +222,15 @@ export function parseSimulationArguments(
         ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),
         ...(maxAdaptiveNodeBudget === undefined ? {} : { maxAdaptiveNodeBudget }),
         ...(reservedCriticalNodes === undefined ? {} : { reservedCriticalNodes }),
+        ...(args.includes("--no-quiescence") ? { quiescenceEnabled: false } : {}),
+        ...(quiescenceMaxDepth === undefined ? {} : { quiescenceMaxDepth }),
+        ...(quiescenceNodeBudget === undefined ? {} : { quiescenceNodeBudget }),
         ...(tournamentProfiles === undefined ? {} : { tournamentProfiles }),
         debug: args.includes("--debug"),
         recordDecisionTraces: args.includes("--record-decisions"),
         measureTurnDurations: args.includes("--measure-turns"),
         lightweight: args.includes("--lightweight"),
+        aggregate: args.includes("--aggregate"),
         ...Object.fromEntries(
             OPTIONAL_SIMULATION_FLAGS.filter(([flag]) => args.includes(flag)).map(([, key]) => [
                 key,

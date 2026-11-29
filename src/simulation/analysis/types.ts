@@ -56,6 +56,7 @@ export interface AnalyzablePlayerStats {
                 routeAnalyses?: number;
                 cacheHits?: number;
                 cacheMisses?: number;
+                quiescenceCalls?: number;
             }
         >
     >;
@@ -95,6 +96,7 @@ export interface AnalyzableMatch {
             cacheHits: number;
             cacheMisses: number;
             searchTimeMs: number;
+            quiescenceCalls: number;
         };
     }>;
 }

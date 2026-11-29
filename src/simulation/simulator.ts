@@ -21,6 +21,7 @@ import { buildMatchBoard } from "./finalBoard";
 import { createStats, type MatchState } from "./matchState";
 import { playPlayerTurn, type PlayerTurnContext } from "./playerTurn";
 import { chooseDeck } from "./strategies";
+import { clearPhysicalActionCache } from "./strategicActions";
 import { createTrainingFingerprint } from "./training/versioning";
 import {
     BOT_PROFILES,
@@ -58,6 +59,7 @@ export function createInitialState(
         startingPlayer,
         debug: options.debug ?? false,
         recordHistory: options.lightweight !== true || options.debug === true,
+        ...(options.aggregate ? { recordHistory: false } : {}),
         protectFirstDeployment: configuration.protectFirstDeployment,
         ...createBotDecisionSettings(configuration, options),
         strategyWeights,
@@ -252,6 +254,9 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     if (options.lightweight !== undefined && typeof options.lightweight !== "boolean") {
         throw new RangeError("L’option de simulation légère est invalide.");
     }
+    if (options.aggregate !== undefined && typeof options.aggregate !== "boolean") {
+        throw new RangeError("L’option de simulation agrégée est invalide.");
+    }
     if (
         options.strategicTimeBudgetMs !== undefined &&
         (!Number.isInteger(options.strategicTimeBudgetMs) || options.strategicTimeBudgetMs < 1)
@@ -318,7 +323,12 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     }
 }
 
-function summarizeMatches(matches: readonly MatchResult[]): SimulationBatchResult["summary"] {
+type MatchSummaryInput = Pick<
+    MatchResult,
+    "winner" | "turns" | "startingPlayer" | "profiles"
+>;
+
+function summarizeMatches(matches: readonly MatchSummaryInput[]): SimulationBatchResult["summary"] {
     const wins: Record<PlayerId, number> = { 1: 0, 2: 0 };
     const winsByStartingPlayer: Record<PlayerId, number> = { 1: 0, 2: 0 };
     const winsByProfile: Partial<Record<BotProfile, number>> = {};
@@ -353,6 +363,7 @@ export function runSimulations(
     onMatchComplete?: (completedMatches: number) => void,
 ): SimulationBatchResult {
     validateSimulationOptions(options, startIndex);
+    clearPhysicalActionCache();
 
     const monstersById = new Map<string, Monster>();
     for (const monster of configuration.monsters) {
@@ -361,7 +372,9 @@ export function runSimulations(
     const matchupCount =
         (options.profilePairs?.length ?? 1) * (options.enginePairs?.length ?? 1);
     const pairedTournament = options.engineTournament === true;
-    const matches = Array.from({ length: options.games }, (_, index) => {
+    const matches: MatchResult[] = [];
+    const aggregateRecords: NonNullable<SimulationBatchResult["aggregate"]>["records"] = [];
+    for (let index = 0; index < options.games; index++) {
         const matchIndex = startIndex + index;
         const profilePairCount = options.profilePairs?.length ?? 1;
         const enginePairCount = options.enginePairs?.length ?? 1;
@@ -387,8 +400,21 @@ export function runSimulations(
             monstersById,
         );
         onMatchComplete?.(index + 1);
-        return match;
-    });
+        if (options.aggregate) {
+            aggregateRecords.push({
+                id: match.id,
+                seed: match.seed,
+                startingPlayer: match.startingPlayer,
+                profiles: match.profiles,
+                engines: match.engines,
+                winner: match.winner,
+                finishReason: match.finishReason,
+                turns: match.turns,
+            });
+        } else {
+            matches.push(match);
+        }
+    }
 
     return {
         schemaVersion: 1,
@@ -397,8 +423,9 @@ export function runSimulations(
         options,
         configuration,
         board,
-        summary: summarizeMatches(matches),
+        summary: summarizeMatches(options.aggregate ? aggregateRecords : matches),
         matches,
+        ...(options.aggregate ? { aggregate: { records: aggregateRecords } } : {}),
     };
 }
 

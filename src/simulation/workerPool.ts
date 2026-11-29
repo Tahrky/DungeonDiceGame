@@ -108,9 +108,59 @@ export function mergeSimulationResults(
     const firstResult = results[0];
     if (!firstResult) throw new Error("Aucun résultat de worker à fusionner.");
 
+    const records =
+        options.aggregate === true
+            ? results.flatMap((result) => result.aggregate?.records ?? [])
+            : [];
     const matches = results.flatMap((result) => result.matches).sort((a, b) => a.id - b.id);
+    if (options.aggregate) {
+        records.sort((a, b) => a.id - b.id);
+        if (
+            records.length !== options.games ||
+            records.some((record, index) => record.id !== index + 1)
+        ) {
+            throw new Error("Les résultats agrégés des workers sont incomplets.");
+        }
+        return {
+            ...firstResult,
+            createdAt: new Date().toISOString(),
+            options,
+            matches: [],
+            aggregate: { records },
+            summary: summarizeAggregatedMatches(records),
+        };
+    }
     if (matches.length !== options.games) {
         throw new Error("Le nombre de matchs reçus ne correspond pas à la demande.");
+    }
+
+    function summarizeAggregatedMatches(
+        matches: NonNullable<SimulationBatchResult["aggregate"]>["records"],
+    ): SimulationBatchResult["summary"] {
+        const wins: Record<PlayerId, number> = { 1: 0, 2: 0 };
+        const winsByStartingPlayer: Record<PlayerId, number> = { 1: 0, 2: 0 };
+        const winsByProfile: Partial<Record<BotProfile, number>> = {};
+        let draws = 0;
+        let turns = 0;
+        for (const match of matches) {
+            turns += match.turns;
+            if (match.winner === null) {
+                draws++;
+                continue;
+            }
+            wins[match.winner]++;
+            if (match.winner === match.startingPlayer) winsByStartingPlayer[match.winner]++;
+            const profile = match.profiles[match.winner];
+            winsByProfile[profile] = (winsByProfile[profile] ?? 0) + 1;
+        }
+        return {
+            matches: matches.length,
+            wins,
+            winsByStartingPlayer,
+            draws,
+            averageTurns: turns / matches.length,
+            winsByProfile,
+        };
     }
     if (matches.some((match, index) => match.id !== index + 1)) {
         throw new Error("Les résultats de workers ne couvrent pas tous les matchs attendus.");

@@ -159,6 +159,35 @@ describe("simulation de matchs", () => {
         });
     });
 
+    it("ne conserve que les records compacts en mode agrégé", () => {
+        const options: SimulationOptions = {
+            games: 3,
+            seed: 42,
+            maxTurns: 3,
+            profile1: "balanced",
+            profile2: "balanced",
+        };
+        const detailed = runSimulations(options);
+        const aggregated = runSimulations({ ...options, aggregate: true });
+
+        expect(aggregated.matches).toEqual([]);
+        expect(aggregated.aggregate?.records).toHaveLength(3);
+        expect(aggregated.summary).toEqual(detailed.summary);
+        expect(
+            aggregated.aggregate?.records.map(({ winner, startingPlayer, turns }) => ({
+                winner,
+                startingPlayer,
+                turns,
+            })),
+        ).toEqual(
+            detailed.matches.map(({ winner, startingPlayer, turns }) => ({
+                winner,
+                startingPlayer,
+                turns,
+            })),
+        );
+    });
+
     it("ne trace les attaques que sur demande et conserve les options légales avec d’autres poids", () => {
         const options: SimulationOptions = {
             games: 1,

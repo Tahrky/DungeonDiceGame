@@ -1,23 +1,21 @@
-import { DICE } from "../data/dice";
 import type { BoardDefinition } from "../game/boards";
 import { getStartingPositions } from "../game/boards";
 import {
     DEFAULT_BOT_STRATEGY_WEIGHTS,
     scoreMonsterForProfile,
 } from "../game/botStrategy";
-import { convertReservedSymbols, getRollableDieFaces } from "../game/diceResources";
+import { convertReservedSymbols } from "../game/diceResources";
 import { getGridDistance } from "../game/geometry";
-import type { GameConfiguration } from "../game/gameConfiguration";
 import { canInvokeMonster, getInvokedMonsterCount } from "../game/matchRules";
 import {
     canUseActionThisTurn,
     getMovementActionsPerTurn,
     getMovementPathMap,
+    getBuffedAttackCost,
 } from "../game/monsterActions";
 import { getMonsterMovementCost, isMonsterAsleep } from "../game/statusEffects";
-import type { DiceSymbol, Monster, PlayerId } from "../types/GameTypes";
+import type { DiceSymbol, PlayerId } from "../types/GameTypes";
 import { evaluateStrategicState } from "../game/ai";
-import type { BotAction } from "./botAction";
 import {
     getAvailableAttackChoices,
     getLegalAttackCosts,
@@ -37,38 +35,19 @@ import {
 import { createMovementOptions } from "./movementOptions";
 import { executeMovement } from "./movement";
 import { findSummonPlacementChoices } from "./summonPlacement";
-
-export type StrategicBotAction = Exclude<BotAction, { type: "roll" | "endTurn" }>;
-
-export interface StrategicDecisionContext {
-    state: MatchState;
-    configuration: GameConfiguration;
-    board: BoardDefinition;
-    deckMonsters: Record<PlayerId, Monster[]>;
-    performance?: StrategicPerformanceCounters;
-    shouldStop?: () => boolean;
-    diversifyCandidates?: boolean;
-}
-
-export interface StrategicPerformanceCounters {
-    candidateGenerated: number;
-    candidateScored: number;
-    statesCloned: number;
-    evaluations: number;
-    routeAnalyses?: number;
-    cacheHits?: number;
-    cacheMisses?: number;
-}
-
-export interface ScoredAction {
-    action: StrategicBotAction;
-    score: number;
-}
-
-export interface DiceOutcome {
-    reserve: Record<DiceSymbol, number>;
-    probability: number;
-}
+import type {
+    ScoredAction,
+    StrategicBotAction,
+    StrategicDecisionContext,
+    StrategicPerformanceCounters,
+} from "./strategicTypes";
+export { getDiceOutcomes } from "./strategicDice";
+export type {
+    ScoredAction,
+    StrategicBotAction,
+    StrategicDecisionContext,
+    StrategicPerformanceCounters,
+} from "./strategicTypes";
 
 export const STRATEGIC_SYMBOLS = ["invocation", "attack", "movement"] as const;
 const SOURCE_PAIRS: readonly (readonly [DiceSymbol, DiceSymbol])[] = [
@@ -79,7 +58,12 @@ const SOURCE_PAIRS: readonly (readonly [DiceSymbol, DiceSymbol])[] = [
     ["invocation", "movement"],
     ["attack", "movement"],
 ];
-const diceOutcomeCache = new Map<string, DiceOutcome[]>();
+const physicalActionCache = new Map<string, StrategicBotAction[]>();
+const MAX_PHYSICAL_ACTION_CACHE = 128;
+
+export function clearPhysicalActionCache(): void {
+    physicalActionCache.clear();
+}
 
 function canMove(monster: MatchState["monsters"][number]): boolean {
     return (
@@ -171,20 +155,121 @@ export function createAttackCandidates(
     );
 }
 
-function generateActions(
+function createPhysicalActions(
     context: StrategicDecisionContext,
     player: PlayerId,
 ): StrategicBotAction[] {
     const previousPlayer = context.state.currentPlayer;
     context.state.currentPlayer = player;
     const actions = [
-        ...createConversionCandidates(context.state, player),
         ...createSummonCandidates(context, player),
         ...createMovementCandidates(context, player),
         ...createAttackCandidates(context, player),
     ];
     context.state.currentPlayer = previousPlayer;
     return actions;
+}
+
+function getPhysicalActionCacheKey(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): string {
+    return [
+        player,
+        context.board.width,
+        context.board.height,
+        context.board.blockedCells.map(({ x, y }) => `${x},${y}`).sort().join(";"),
+        context.state.turn,
+        context.state.nextMonsterId,
+        context.configuration.maxMonstersPerPlayer,
+        context.configuration.maxSummonsPerMonster,
+        context.state.profiles[player],
+        context.state.tactics[player],
+        JSON.stringify(context.state.strategyWeights?.[player]),
+        JSON.stringify(context.deckMonsters[player]),
+        JSON.stringify(context.state.obstacles ?? []),
+        context.state.monsters
+            .map((monster) =>
+                [
+                    monster.id,
+                    monster.owner,
+                    monster.position.x,
+                    monster.position.y,
+                    monster.currentHp,
+                    monster.attacksUsedThisTurn,
+                    monster.movementsUsedThisTurn,
+                    monster.attackCooldowns.join(","),
+                    monster.attackUsesThisTurn.join(","),
+                ].join(":"),
+            )
+            .sort()
+            .join("|"),
+    ].join("#");
+}
+
+function canAffordPhysicalAction(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+    action: StrategicBotAction,
+): boolean {
+    const { state } = context;
+    switch (action.type) {
+        case "summon": {
+            const monster = context.deckMonsters[player].find(
+                ({ id }) => id === action.monsterId,
+            );
+            return !!monster && state.reserves[player].invocation >= monster.cost;
+        }
+        case "move":
+            return state.reserves[player].movement >= action.cost;
+        case "attack": {
+            const attacker = state.monsters.find(({ id }) => id === action.choice.attackerId);
+            const attack = attacker?.monster.attacks[action.choice.attackIndex];
+            return !!attacker && !!attack &&
+                state.reserves[player].attack >= getBuffedAttackCost(attacker, attack);
+        }
+        case "convert":
+            return true;
+    }
+}
+
+function generateActions(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): StrategicBotAction[] {
+    const key = getPhysicalActionCacheKey(context, player);
+    let physical = physicalActionCache.get(key);
+    if (!physical) {
+        const relaxedReserve = { invocation: 10_000, attack: 10_000, movement: 10_000 };
+        const relaxedState = {
+            ...context.state,
+            reserves: {
+                1:
+                    player === 1
+                        ? relaxedReserve
+                        : context.state.reserves[1],
+                2:
+                    player === 2
+                        ? relaxedReserve
+                        : context.state.reserves[2],
+            },
+        };
+        physical = createPhysicalActions({ ...context, state: relaxedState }, player);
+        if (physicalActionCache.size >= MAX_PHYSICAL_ACTION_CACHE) {
+            const oldest = physicalActionCache.keys().next().value;
+            if (oldest !== undefined) physicalActionCache.delete(oldest);
+        }
+        physicalActionCache.set(key, physical);
+    } else {
+        physicalActionCache.delete(key);
+        physicalActionCache.set(key, physical);
+    }
+    return [
+        ...createConversionCandidates(context.state, player),
+        ...physical.filter((action) =>
+            canAffordPhysicalAction(context, player, action),
+        ),
+    ];
 }
 
 export function applyStrategicAction(
@@ -249,44 +334,6 @@ export function evaluateActionPotential(
     return evaluateStrategicState(createStrategicSnapshot(state, board, player)) + potential;
 }
 
-export function getDiceOutcomes(
-    state: MatchState,
-    configuration: GameConfiguration,
-    player: PlayerId,
-): DiceOutcome[] {
-    const excludeInvocation =
-        configuration.removeInvocationDiceWhenNoMonsters &&
-        getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer;
-    const dice = DICE.slice(0, configuration.diceCount);
-    const cacheKey = `${dice.length}:${excludeInvocation}`;
-    const cached = diceOutcomeCache.get(cacheKey);
-    if (cached) return cached;
-    let outcomes = [{ reserve: { invocation: 0, attack: 0, movement: 0 }, probability: 1 }];
-    for (const die of dice) {
-        const faces = getRollableDieFaces(die, excludeInvocation);
-        const expanded: DiceOutcome[] = [];
-        for (const outcome of outcomes) {
-            for (const symbol of faces) {
-                const reserve = { ...outcome.reserve, [symbol]: outcome.reserve[symbol] + 1 };
-                const existing = expanded.find(
-                    (candidate) =>
-                        candidate.reserve.invocation === reserve.invocation &&
-                        candidate.reserve.attack === reserve.attack &&
-                        candidate.reserve.movement === reserve.movement,
-                );
-                const probability = outcome.probability / faces.length;
-                if (existing) existing.probability += probability;
-                else expanded.push({ reserve, probability });
-            }
-        }
-        outcomes = expanded;
-    }
-    const sorted = outcomes
-        .sort((first, second) => second.probability - first.probability)
-        .slice(0, 12);
-    diceOutcomeCache.set(cacheKey, sorted);
-    return sorted;
-}
 
 export function scoreAction(
     context: StrategicDecisionContext,

@@ -138,6 +138,30 @@ describe("pool de workers de simulation", () => {
         expect(progress).toEqual([1, 2, 3]);
     });
 
+    it("fusionne les résultats agrégés sans recréer les MatchResult détaillés", () => {
+        const options = {
+            games: 4,
+            seed: 42,
+            maxTurns: 2,
+            profile1: "balanced" as const,
+            profile2: "balanced" as const,
+            aggregate: true,
+        };
+        const chunks = createSimulationChunks(options.games, 2).map((chunk) =>
+            runSimulations(
+                { ...options, games: chunk.games },
+                getDefaultGameConfiguration(),
+                undefined,
+                chunk.startIndex,
+            ),
+        );
+        const merged = mergeSimulationResults(chunks.reverse(), options);
+
+        expect(merged.matches).toEqual([]);
+        expect(merged.aggregate?.records.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
+        expect(merged.summary.matches).toBe(4);
+    });
+
     it("refuse de fusionner un lot incomplet", () => {
         const options = {
             games: 2,

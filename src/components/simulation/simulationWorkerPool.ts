@@ -29,7 +29,11 @@ export interface WorkerPool {
 }
 
 export function countMatches(results: readonly SimulationBatchResult[]): number {
-    return results.reduce((total, result) => total + result.matches.length, 0);
+    return results.reduce(
+        (total, result) =>
+            total + (result.options.aggregate ? result.aggregate?.records.length ?? 0 : result.matches.length),
+        0,
+    );
 }
 
 export function splitSavedChunks(
@@ -42,7 +46,9 @@ export function splitSavedChunks(
         const chunk = chunks.find((candidate) => candidate.startIndex === saved.startIndex);
         if (
             !chunk ||
-            saved.result.matches.length !== chunk.games ||
+            (saved.result.options.aggregate
+                ? saved.result.aggregate?.records.length !== chunk.games
+                : saved.result.matches.length !== chunk.games) ||
             completedIndices.has(saved.startIndex)
         ) {
             throw new Error("Un lot sauvegardé ne correspond pas à la simulation.");
@@ -63,7 +69,11 @@ export function getLeadingResults(
     const leadingResults: SimulationBatchResult[] = [];
     for (const chunk of chunks) {
         const result = results.find(
-            (candidate) => candidate.matches[0]?.id === chunk.startIndex + 1,
+            (candidate) =>
+                (candidate.options.aggregate
+                    ? candidate.aggregate?.records[0]?.id
+                    : candidate.matches[0]?.id) ===
+                chunk.startIndex + 1,
         );
         if (!result) break;
         leadingResults.push(result);
@@ -180,7 +190,11 @@ export function startWorkerPool({
             }
             chunkProgress.set(chunk.startIndex, response.completedGames);
             reportProgress();
-        } else if (response.result.matches.length !== chunk.games) {
+        } else if (
+            response.result.options.aggregate
+                ? response.result.aggregate?.records.length !== chunk.games
+                : response.result.matches.length !== chunk.games
+        ) {
             fail("Un worker n’a pas renvoyé tous les matchs de son lot.");
         } else {
             handleChunkResult(worker, chunk, response.result);
