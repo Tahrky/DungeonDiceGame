@@ -24,6 +24,20 @@ export interface SimulationFormValues {
     readonly adaptiveSearchEnabled: boolean;
     readonly maxAdaptiveNodeBudget: string;
     readonly reservedCriticalNodes: string;
+    readonly adaptiveSearchEnabled1: boolean;
+    readonly expectiminimaxMaxDepth1: string;
+    readonly expectiminimaxBranchWidth1: string;
+    readonly expectiminimaxNodeBudget1: string;
+    readonly strategicTimeBudgetMs1: string;
+    readonly maxAdaptiveNodeBudget1: string;
+    readonly reservedCriticalNodes1: string;
+    readonly adaptiveSearchEnabled2: boolean;
+    readonly expectiminimaxMaxDepth2: string;
+    readonly expectiminimaxBranchWidth2: string;
+    readonly expectiminimaxNodeBudget2: string;
+    readonly strategicTimeBudgetMs2: string;
+    readonly maxAdaptiveNodeBudget2: string;
+    readonly reservedCriticalNodes2: string;
     readonly simulationMode: "classic" | "engineTournament" | "engineProfileTournament";
     readonly engine1: BotEngineType;
     readonly engine2: BotEngineType;
@@ -36,6 +50,50 @@ export type SimulationFormChange = <Key extends keyof SimulationFormValues>(
 
 export type SimulationOptionsResult =
     { readonly options: SimulationOptions } | { readonly error: string };
+
+function parseSearchValues(
+    depthValue: string,
+    widthValue: string,
+    nodeValue: string,
+    timeValue: string,
+    maxAdaptiveValue: string,
+    reserveValue: string,
+): { error: string } | {
+    expectiminimaxMaxDepth: number;
+    expectiminimaxBranchWidth: number;
+    expectiminimaxNodeBudget: number;
+    strategicTimeBudgetMs: number;
+    maxAdaptiveNodeBudget: number;
+    reservedCriticalNodes: number;
+} {
+    const parsed = {
+        expectiminimaxMaxDepth: Number(depthValue),
+        expectiminimaxBranchWidth: Number(widthValue),
+        expectiminimaxNodeBudget: Number(nodeValue),
+        strategicTimeBudgetMs: Number(timeValue),
+        maxAdaptiveNodeBudget: Number(maxAdaptiveValue),
+        reservedCriticalNodes: Number(reserveValue),
+    };
+    if (!isIntegerInRange(parsed.expectiminimaxMaxDepth, 1, 10)) {
+        return { error: "La profondeur doit être comprise entre 1 et 10 tours." };
+    }
+    if (!isIntegerInRange(parsed.expectiminimaxBranchWidth, 1, 50)) {
+        return { error: "La largeur des branches doit être comprise entre 1 et 50." };
+    }
+    if (!isIntegerInRange(parsed.expectiminimaxNodeBudget, 1, 100000)) {
+        return { error: "Le budget doit être compris entre 1 et 100 000 nœuds." };
+    }
+    if (!isIntegerInRange(parsed.strategicTimeBudgetMs, 1, 60_000)) {
+        return { error: "Le budget temporel doit être compris entre 1 et 60 000 ms." };
+    }
+    if (!isIntegerInRange(parsed.maxAdaptiveNodeBudget, 1, 100000)) {
+        return { error: "Le plafond adaptatif doit être compris entre 1 et 100 000 nœuds." };
+    }
+    if (!isIntegerInRange(parsed.reservedCriticalNodes, 0, 100000)) {
+        return { error: "La réserve critique doit être comprise entre 0 et 100 000 nœuds." };
+    }
+    return parsed;
+}
 
 export function createInitialFormValues(): SimulationFormValues {
     return {
@@ -57,6 +115,20 @@ export function createInitialFormValues(): SimulationFormValues {
         adaptiveSearchEnabled: SIMULATION_DEFAULTS.adaptiveSearchEnabled ?? true,
         maxAdaptiveNodeBudget: String(SIMULATION_DEFAULTS.maxAdaptiveNodeBudget ?? 1000),
         reservedCriticalNodes: String(SIMULATION_DEFAULTS.reservedCriticalNodes ?? 500),
+        adaptiveSearchEnabled1: SIMULATION_DEFAULTS.adaptiveSearchEnabled ?? true,
+        expectiminimaxMaxDepth1: String(SIMULATION_DEFAULTS.expectiminimaxMaxDepth),
+        expectiminimaxBranchWidth1: String(SIMULATION_DEFAULTS.expectiminimaxBranchWidth),
+        expectiminimaxNodeBudget1: String(SIMULATION_DEFAULTS.expectiminimaxNodeBudget),
+        strategicTimeBudgetMs1: String(SIMULATION_DEFAULTS.strategicTimeBudgetMs ?? 250),
+        maxAdaptiveNodeBudget1: String(SIMULATION_DEFAULTS.maxAdaptiveNodeBudget ?? 1000),
+        reservedCriticalNodes1: String(SIMULATION_DEFAULTS.reservedCriticalNodes ?? 500),
+        adaptiveSearchEnabled2: SIMULATION_DEFAULTS.adaptiveSearchEnabled ?? true,
+        expectiminimaxMaxDepth2: String(SIMULATION_DEFAULTS.expectiminimaxMaxDepth),
+        expectiminimaxBranchWidth2: String(SIMULATION_DEFAULTS.expectiminimaxBranchWidth),
+        expectiminimaxNodeBudget2: String(SIMULATION_DEFAULTS.expectiminimaxNodeBudget),
+        strategicTimeBudgetMs2: String(SIMULATION_DEFAULTS.strategicTimeBudgetMs ?? 250),
+        maxAdaptiveNodeBudget2: String(SIMULATION_DEFAULTS.maxAdaptiveNodeBudget ?? 1000),
+        reservedCriticalNodes2: String(SIMULATION_DEFAULTS.reservedCriticalNodes ?? 500),
         simulationMode: SIMULATION_DEFAULTS.simulationMode,
         engine1: SIMULATION_DEFAULTS.engine1,
         engine2: SIMULATION_DEFAULTS.engine2,
@@ -95,6 +167,58 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
         adaptiveSearchEnabled: options.adaptiveSearchEnabled ?? true,
         maxAdaptiveNodeBudget: String(options.maxAdaptiveNodeBudget ?? 1000),
         reservedCriticalNodes: String(options.reservedCriticalNodes ?? 500),
+        adaptiveSearchEnabled1:
+            options.playerOptions?.[1]?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true,
+        expectiminimaxMaxDepth1: String(
+            options.playerOptions?.[1]?.expectiminimaxMaxDepth ??
+                options.expectiminimaxMaxDepth ??
+                2,
+        ),
+        expectiminimaxBranchWidth1: String(
+            options.playerOptions?.[1]?.expectiminimaxBranchWidth ??
+                options.expectiminimaxBranchWidth ??
+                5,
+        ),
+        expectiminimaxNodeBudget1: String(
+            options.playerOptions?.[1]?.expectiminimaxNodeBudget ??
+                options.expectiminimaxNodeBudget ??
+                250,
+        ),
+        strategicTimeBudgetMs1: String(
+            options.playerOptions?.[1]?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs ?? 250,
+        ),
+        maxAdaptiveNodeBudget1: String(
+            options.playerOptions?.[1]?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget ?? 1000,
+        ),
+        reservedCriticalNodes1: String(
+            options.playerOptions?.[1]?.reservedCriticalNodes ?? options.reservedCriticalNodes ?? 500,
+        ),
+        adaptiveSearchEnabled2:
+            options.playerOptions?.[2]?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true,
+        expectiminimaxMaxDepth2: String(
+            options.playerOptions?.[2]?.expectiminimaxMaxDepth ??
+                options.expectiminimaxMaxDepth ??
+                2,
+        ),
+        expectiminimaxBranchWidth2: String(
+            options.playerOptions?.[2]?.expectiminimaxBranchWidth ??
+                options.expectiminimaxBranchWidth ??
+                5,
+        ),
+        expectiminimaxNodeBudget2: String(
+            options.playerOptions?.[2]?.expectiminimaxNodeBudget ??
+                options.expectiminimaxNodeBudget ??
+                250,
+        ),
+        strategicTimeBudgetMs2: String(
+            options.playerOptions?.[2]?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs ?? 250,
+        ),
+        maxAdaptiveNodeBudget2: String(
+            options.playerOptions?.[2]?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget ?? 1000,
+        ),
+        reservedCriticalNodes2: String(
+            options.playerOptions?.[2]?.reservedCriticalNodes ?? options.reservedCriticalNodes ?? 500,
+        ),
         simulationMode: options.engineTournament
             ? (options.tournamentProfiles ? "engineProfileTournament" : "engineTournament")
             : "classic",
@@ -125,24 +249,33 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
     const strategicTimeBudgetMs = Number(values.strategicTimeBudgetMs);
     const maxAdaptiveNodeBudget = Number(values.maxAdaptiveNodeBudget);
     const reservedCriticalNodes = Number(values.reservedCriticalNodes);
-    if (!isIntegerInRange(expectiminimaxMaxDepth, 1, 10)) {
-        return { error: "La profondeur doit être comprise entre 1 et 10 tours." };
-    }
-    if (!isIntegerInRange(expectiminimaxBranchWidth, 1, 50)) {
-        return { error: "La largeur des branches doit être comprise entre 1 et 50." };
-    }
-    if (!isIntegerInRange(expectiminimaxNodeBudget, 1, 100000)) {
-        return { error: "Le budget doit être compris entre 1 et 100 000 nœuds." };
-    }
-    if (!isIntegerInRange(strategicTimeBudgetMs, 1, 60_000)) {
-        return { error: "Le budget temporel doit être compris entre 1 et 60 000 ms." };
-    }
-    if (!isIntegerInRange(maxAdaptiveNodeBudget, 1, 100000)) {
-        return { error: "Le plafond adaptatif doit être compris entre 1 et 100 000 nœuds." };
-    }
-    if (!isIntegerInRange(reservedCriticalNodes, 0, 100000)) {
-        return { error: "La réserve critique doit être comprise entre 0 et 100 000 nœuds." };
-    }
+    const globalSearch = parseSearchValues(
+        values.expectiminimaxMaxDepth,
+        values.expectiminimaxBranchWidth,
+        values.expectiminimaxNodeBudget,
+        values.strategicTimeBudgetMs,
+        values.maxAdaptiveNodeBudget,
+        values.reservedCriticalNodes,
+    );
+    if ("error" in globalSearch) return globalSearch;
+    const search1 = parseSearchValues(
+        values.expectiminimaxMaxDepth1,
+        values.expectiminimaxBranchWidth1,
+        values.expectiminimaxNodeBudget1,
+        values.strategicTimeBudgetMs1,
+        values.maxAdaptiveNodeBudget1,
+        values.reservedCriticalNodes1,
+    );
+    if ("error" in search1) return search1;
+    const search2 = parseSearchValues(
+        values.expectiminimaxMaxDepth2,
+        values.expectiminimaxBranchWidth2,
+        values.expectiminimaxNodeBudget2,
+        values.strategicTimeBudgetMs2,
+        values.maxAdaptiveNodeBudget2,
+        values.reservedCriticalNodes2,
+    );
+    if ("error" in search2) return search2;
 
     const profilePairs =
         values.simulationMode === "engineProfileTournament"
@@ -177,6 +310,20 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
             adaptiveSearchEnabled: values.adaptiveSearchEnabled,
             maxAdaptiveNodeBudget,
             reservedCriticalNodes,
+            ...(values.simulationMode === "classic"
+                ? {
+                      playerOptions: {
+                          1: {
+                              ...search1,
+                              adaptiveSearchEnabled: values.adaptiveSearchEnabled1,
+                          },
+                          2: {
+                              ...search2,
+                              adaptiveSearchEnabled: values.adaptiveSearchEnabled2,
+                          },
+                      },
+                  }
+                : {}),
         },
     };
 }

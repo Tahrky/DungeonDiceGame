@@ -8,6 +8,7 @@ interface NumberFieldProps {
     readonly max: number;
     readonly value: number | string;
     readonly onChange: (value: string) => void;
+    readonly disabled?: boolean;
 }
 
 interface ToggleFieldProps {
@@ -31,7 +32,7 @@ interface ProfileSelectProps {
     readonly onChange: (profile: BotProfile) => void;
 }
 
-export function NumberField({ label, min, max, value, onChange }: NumberFieldProps) {
+export function NumberField({ label, min, max, value, onChange, disabled = false }: NumberFieldProps) {
     return (
         <label className="settings-field">
             {label}
@@ -41,6 +42,7 @@ export function NumberField({ label, min, max, value, onChange }: NumberFieldPro
                 max={max}
                 step="1"
                 value={value}
+                disabled={disabled}
                 onChange={(event) => onChange(event.currentTarget.value)}
             />
         </label>

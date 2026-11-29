@@ -125,7 +125,7 @@ function searchQuiescence(
 ): number {
     if (
         depth <= 0 ||
-        context.state.quiescenceEnabled === false ||
+        !budget.quiescenceEnabled ||
         budget.quiescenceNodes >= budget.quiescenceNodeLimit ||
         budgetExhausted(budget)
     ) {
@@ -221,7 +221,7 @@ function searchTurn(
         return searchQuiescence(
             context,
             player,
-            context.state.quiescenceMaxDepth ?? 1,
+            budget.quiescenceMaxDepth,
             alpha,
             beta,
             budget,
@@ -372,6 +372,8 @@ export function chooseStrategicAction(
         actionsPerTurn: context.state.maxStrategicActionsPerTurn ?? 24,
         quiescenceNodes: 0,
         quiescenceNodeLimit: context.state.quiescenceNodeBudget ?? 40,
+        quiescenceEnabled: context.state.quiescenceEnabled !== false,
+        quiescenceMaxDepth: context.state.quiescenceMaxDepth ?? 1,
         workLimit: nominalConfig.nodeBudget * 64,
     };
     const decisionContext: StrategicDecisionContext = {
@@ -400,6 +402,9 @@ export function chooseStrategicAction(
                 : { timeBudgetMs: context.state.strategicTimeBudgetMs }),
         });
         budget.nodeLimit = allocation.nodeBudget;
+        budget.quiescenceNodeLimit = allocation.quiescenceNodeBudget;
+        budget.quiescenceEnabled = allocation.quiescenceEnabled;
+        budget.quiescenceMaxDepth = allocation.quiescenceMaxDepth;
         budget.workLimit = allocation.nodeBudget * 64;
         budget.branchWidth = allocation.branchWidth;
         budget.actionsPerTurn =

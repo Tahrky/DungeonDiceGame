@@ -11,6 +11,10 @@ import {
     type StrategicDecisionContext,
 } from "../src/simulation/strategicDecision";
 import { getDiceOutcomes } from "../src/simulation/strategicActions";
+import {
+    ADAPTIVE_SEARCH_PRESETS,
+    allocateAdaptiveSearch,
+} from "../src/simulation/adaptiveSearch";
 import { createStats, type MatchState } from "../src/simulation/matchState";
 import type { Monster, PlayerId } from "../src/types/GameTypes";
 
@@ -150,6 +154,7 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
 
 it("partage le budget entre tous les candidats et conserve une décision si le temps manque", () => {
     const context = createContext("minimax");
+    context.state.adaptiveSearchEnabled = false;
     context.state.expectiminimaxConfig = { maxDepth: 3, branchWidth: 6, nodeBudget: 10 };
     context.state.strategicTimeBudgetMs = 1;
     addMonster(context, "attacker", "ghost", 1, 3, 3);
@@ -233,4 +238,16 @@ it("complète un tour adverse exact lorsque le budget l’autorise", () => {
 
     expect(chooseStrategicAction(context, 1)?.type).toBe("summon");
     expect(context.state.statistics[1].maxSearchDepthReached).toBe(1);
+});
+
+it("ignore les valeurs manuelles en adaptatif mais les respecte en mode fixe", () => {
+    const context = createContext("minimax");
+    const manual = { maxDepth: 7, branchWidth: 19, nodeBudget: 300, timeBudgetMs: 900 };
+    context.state.adaptiveSearchEnabled = true;
+    expect(allocateAdaptiveSearch(context.state, "normal", manual)).toMatchObject(
+        ADAPTIVE_SEARCH_PRESETS.normal,
+    );
+
+    context.state.adaptiveSearchEnabled = false;
+    expect(allocateAdaptiveSearch(context.state, "normal", manual)).toMatchObject(manual);
 });

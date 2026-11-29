@@ -11,27 +11,54 @@ export interface SearchConfiguration {
 export interface AdaptiveSearchAllocation extends SearchConfiguration {
     criticality: StrategicCriticalityLevel;
     usedReserve: boolean;
+    quiescenceEnabled: boolean;
+    quiescenceMaxDepth: number;
+    quiescenceNodeBudget: number;
 }
 
-const QUIET_WIDTH = 2;
-const QUIET_DEPTH = 1;
-
-function capDepth(depth: number): number {
-    return Math.max(1, Math.min(5, depth));
-}
-
-function adaptiveBudgetFactor(level: StrategicCriticalityLevel): number {
-    switch (level) {
-        case "quiet":
-            return 0.35;
-        case "normal":
-            return 1;
-        case "high":
-            return 1.25;
-        case "critical":
-            return 1.75;
-    }
-}
+export const ADAPTIVE_SEARCH_PRESETS: Readonly<
+    Record<
+        StrategicCriticalityLevel,
+        Omit<AdaptiveSearchAllocation, "criticality" | "usedReserve">
+    >
+> = {
+    quiet: {
+        maxDepth: 1,
+        branchWidth: 2,
+        nodeBudget: 28,
+        timeBudgetMs: 40,
+        quiescenceEnabled: false,
+        quiescenceMaxDepth: 0,
+        quiescenceNodeBudget: 0,
+    },
+    normal: {
+        maxDepth: 2,
+        branchWidth: 5,
+        nodeBudget: 80,
+        timeBudgetMs: 120,
+        quiescenceEnabled: true,
+        quiescenceMaxDepth: 1,
+        quiescenceNodeBudget: 24,
+    },
+    high: {
+        maxDepth: 3,
+        branchWidth: 6,
+        nodeBudget: 120,
+        timeBudgetMs: 220,
+        quiescenceEnabled: true,
+        quiescenceMaxDepth: 2,
+        quiescenceNodeBudget: 40,
+    },
+    critical: {
+        maxDepth: 4,
+        branchWidth: 8,
+        nodeBudget: 160,
+        timeBudgetMs: 350,
+        quiescenceEnabled: true,
+        quiescenceMaxDepth: 3,
+        quiescenceNodeBudget: 64,
+    },
+};
 
 export function allocateAdaptiveSearch(
     state: MatchState,
@@ -39,59 +66,26 @@ export function allocateAdaptiveSearch(
     nominal: SearchConfiguration,
 ): AdaptiveSearchAllocation {
     if (state.adaptiveSearchEnabled === false) {
-        return { ...nominal, criticality, usedReserve: false };
+        return {
+            ...nominal,
+            quiescenceEnabled: state.quiescenceEnabled ?? true,
+            quiescenceMaxDepth: state.quiescenceMaxDepth ?? 1,
+            quiescenceNodeBudget: state.quiescenceNodeBudget ?? 40,
+            criticality,
+            usedReserve: false,
+        };
     }
-
-    let maxDepth = nominal.maxDepth;
-    let branchWidth = nominal.branchWidth;
-    let nodeBudget = nominal.nodeBudget;
-    let timeBudgetMs = nominal.timeBudgetMs;
-    if (state.adaptiveDepthEnabled !== false) {
-        maxDepth =
-            criticality === "quiet"
-                ? Math.min(QUIET_DEPTH, nominal.maxDepth)
-                : criticality === "high" || criticality === "critical"
-                  ? capDepth(nominal.maxDepth + 1)
-                  : nominal.maxDepth;
-    }
-    if (state.adaptiveWidthEnabled !== false) {
-        branchWidth =
-            criticality === "quiet"
-                ? Math.min(QUIET_WIDTH, nominal.branchWidth)
-                : criticality === "high"
-                  ? Math.min(8, nominal.branchWidth + 1)
-                  : criticality === "critical"
-                    ? Math.min(10, nominal.branchWidth + 2)
-                    : nominal.branchWidth;
-    }
-    if (state.adaptiveBudgetEnabled !== false) {
-        const cap = Math.max(
-            nominal.nodeBudget,
-            state.maxAdaptiveNodeBudget ?? nominal.nodeBudget * 2,
-        );
-        const requested = Math.min(
-            cap,
-            Math.max(1, Math.ceil(nominal.nodeBudget * adaptiveBudgetFactor(criticality))),
-        );
-        const spent = state.adaptiveBudgetSpentThisTurn ?? 0;
-        const reserve = state.reservedCriticalNodes ?? nominal.nodeBudget;
-        const extra = Math.max(0, requested - nominal.nodeBudget);
-        const allowedExtra = Math.max(0, reserve - spent);
-        nodeBudget =
-            extra > 0
-                ? Math.min(cap, nominal.nodeBudget + Math.min(extra, allowedExtra))
-                : requested;
-        timeBudgetMs =
-            timeBudgetMs === undefined
-                ? undefined
-                : Math.max(1, Math.ceil(timeBudgetMs * adaptiveBudgetFactor(criticality)));
-    }
+    const preset = ADAPTIVE_SEARCH_PRESETS[criticality];
+    const spent = state.adaptiveBudgetSpentThisTurn ?? 0;
+    const reserveAvailable = Math.max(0, ADAPTIVE_SEARCH_PRESETS.critical.nodeBudget - spent);
+    const nodeBudget =
+        criticality === "critical" || criticality === "high"
+            ? Math.min(preset.nodeBudget, reserveAvailable)
+            : preset.nodeBudget;
     return {
-        maxDepth,
-        branchWidth,
-        nodeBudget,
-        ...(timeBudgetMs === undefined ? {} : { timeBudgetMs }),
+        ...preset,
+        nodeBudget: Math.max(1, nodeBudget),
         criticality,
-        usedReserve: nodeBudget > nominal.nodeBudget,
+        usedReserve: criticality === "high" || criticality === "critical",
     };
 }

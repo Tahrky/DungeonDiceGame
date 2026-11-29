@@ -1,10 +1,66 @@
 import { NumberField, ProfileSelect, SelectField, ToggleField } from "../common/FormFields";
 import { CROSS_PROFILE_MATCHUP_COUNT } from "../../simulation/workerPool";
+import { ADAPTIVE_SEARCH_PRESETS } from "../../simulation/adaptiveSearch";
 import type { SimulationFormChange, SimulationFormValues } from "./simulationForm";
 
 interface SimulationSettingsFieldsProps {
     readonly values: SimulationFormValues;
     readonly onChange: SimulationFormChange;
+}
+
+function PlayerSearchSettings({
+    player,
+    engine,
+    values,
+    onChange,
+}: {
+    readonly player: 1 | 2;
+    readonly engine: SimulationFormValues["engine1"];
+    readonly values: SimulationFormValues;
+    readonly onChange: SimulationFormChange;
+}) {
+    if (engine === "heuristic") return null;
+    const field = <Suffix extends "1" | "2">(name: string, suffix: Suffix) =>
+        `${name}${suffix}` as keyof SimulationFormValues;
+    const suffix = String(player) as "1" | "2";
+    const adaptiveKey = field("adaptiveSearchEnabled", suffix);
+    const adaptive = values[adaptiveKey] as boolean;
+    const get = (name: string) => values[field(name, suffix)] as string;
+    const changeString = (name: string) => (value: string) =>
+        onChange(field(name, suffix), value);
+
+    return (
+        <section>
+            <h4>Recherche du joueur {player} — {engine === "hybrid" ? "hybride" : "Minimax"}</h4>
+            <ToggleField
+                label="Recherche adaptative selon la criticité"
+                checked={adaptive}
+                onChange={(value) => onChange(adaptiveKey, value)}
+            />
+            <div className="settings-grid">
+                <NumberField label="Profondeur maximale" min={1} max={10} value={get("expectiminimaxMaxDepth")} onChange={changeString("expectiminimaxMaxDepth")} disabled={adaptive} />
+                <NumberField label="Largeur des branches" min={1} max={50} value={get("expectiminimaxBranchWidth")} onChange={changeString("expectiminimaxBranchWidth")} disabled={adaptive} />
+                <NumberField label="Budget de nœuds" min={1} max={100000} value={get("expectiminimaxNodeBudget")} onChange={changeString("expectiminimaxNodeBudget")} disabled={adaptive} />
+                <NumberField label="Budget temporel (ms)" min={1} max={60000} value={get("strategicTimeBudgetMs")} onChange={changeString("strategicTimeBudgetMs")} disabled={adaptive} />
+                <NumberField label="Plafond adaptatif de nœuds" min={1} max={100000} value={get("maxAdaptiveNodeBudget")} onChange={changeString("maxAdaptiveNodeBudget")} disabled={adaptive} />
+                <NumberField label="Réserve critique par tour" min={0} max={100000} value={get("reservedCriticalNodes")} onChange={changeString("reservedCriticalNodes")} disabled={adaptive} />
+            </div>
+            {adaptive && (
+                <div className="simulation-description">
+                    <p>
+                        Les paramètres sont automatiquement déterminés par le moteur ; les valeurs
+                        manuelles sont conservées mais ne sont pas utilisées.
+                    </p>
+                    {Object.entries(ADAPTIVE_SEARCH_PRESETS).map(([level, preset]) => (
+                        <span key={level}>
+                            {level}: {preset.maxDepth} pli(s), largeur {preset.branchWidth},{" "}
+                            {preset.nodeBudget} nœuds, {preset.timeBudgetMs} ms.{" "}
+                        </span>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
 }
 
 export function SimulationSettingsFields({ values, onChange }: SimulationSettingsFieldsProps) {
@@ -14,6 +70,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
         <Key extends keyof SimulationFormValues>(key: Key) =>
         (value: SimulationFormValues[Key]) =>
             onChange(key, value);
+    const adaptive = values.adaptiveSearchEnabled;
 
     return (
         <>
@@ -133,7 +190,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                 checked={values.expectiminimax}
                 onChange={bind("expectiminimax")}
             />
-            {values.expectiminimax && (
+            {values.expectiminimax && values.simulationMode !== "classic" && (
                 <div className="settings-grid">
                     <ToggleField
                         label="Recherche adaptative selon la criticité"
@@ -146,6 +203,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={10}
                         value={values.expectiminimaxMaxDepth}
                         onChange={bind("expectiminimaxMaxDepth")}
+                        disabled={adaptive}
                     />
                     <NumberField
                         label="Largeur des branches (1–50)"
@@ -153,6 +211,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={50}
                         value={values.expectiminimaxBranchWidth}
                         onChange={bind("expectiminimaxBranchWidth")}
+                        disabled={adaptive}
                     />
                     <NumberField
                         label="Budget de nœuds (1–100 000)"
@@ -160,6 +219,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={100000}
                         value={values.expectiminimaxNodeBudget}
                         onChange={bind("expectiminimaxNodeBudget")}
+                        disabled={adaptive}
                     />
                     <NumberField
                         label="Budget temporel par décision (ms)"
@@ -167,6 +227,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={60000}
                         value={values.strategicTimeBudgetMs}
                         onChange={bind("strategicTimeBudgetMs")}
+                        disabled={adaptive}
                     />
                     <NumberField
                         label="Plafond adaptatif de nœuds"
@@ -174,6 +235,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={100000}
                         value={values.maxAdaptiveNodeBudget}
                         onChange={bind("maxAdaptiveNodeBudget")}
+                        disabled={adaptive}
                     />
                     <NumberField
                         label="Réserve critique par tour"
@@ -181,8 +243,54 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={100000}
                         value={values.reservedCriticalNodes}
                         onChange={bind("reservedCriticalNodes")}
+                        disabled={adaptive}
                     />
                 </div>
+            )}
+            {values.expectiminimax &&
+                values.simulationMode !== "classic" &&
+                adaptive && (
+                <div className="simulation-description">
+                    <p>
+                        Les paramètres de recherche sont automatiquement déterminés par le moteur
+                        selon la criticité de la situation. Les valeurs manuelles ne sont pas utilisées.
+                    </p>
+                    <div className="settings-grid">
+                        {Object.entries(ADAPTIVE_SEARCH_PRESETS).map(([level, preset]) => (
+                            <div key={level} className="settings-field">
+                                <strong>
+                                    {level === "quiet"
+                                        ? "Situation calme"
+                                        : level === "normal"
+                                          ? "Situation normale"
+                                          : level === "high"
+                                            ? "Situation tactique"
+                                            : "Situation critique"}
+                                </strong>
+                                <span>
+                                    {preset.maxDepth} pli(s), largeur {preset.branchWidth},{" "}
+                                    {preset.nodeBudget} nœuds, {preset.timeBudgetMs} ms
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+            {values.expectiminimax && values.simulationMode === "classic" && (
+                <>
+                    <PlayerSearchSettings
+                        player={1}
+                        engine={values.engine1}
+                        values={values}
+                        onChange={onChange}
+                    />
+                    <PlayerSearchSettings
+                        player={2}
+                        engine={values.engine2}
+                        values={values}
+                        onChange={onChange}
+                    />
+                </>
             )}
             {recordDecisionTraces && (
                 <p className="simulation-description">

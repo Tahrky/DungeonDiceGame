@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const simulationDefaults = vi.hoisted(() => {
     function initialSeed(): number | null {
@@ -40,7 +42,11 @@ vi.mock("../src/data/configuration", async (importOriginal) => {
     };
 });
 
-import { createInitialFormValues } from "../src/components/simulation/simulationForm";
+import {
+    buildSimulationOptions,
+    createInitialFormValues,
+} from "../src/components/simulation/simulationForm";
+import { SimulationSettingsFields } from "../src/components/simulation/SimulationSettingsFields";
 import { getBoardPresets, getDefaultBoard } from "../src/game/boards";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { parseSimulationArguments } from "../src/simulation/cli/arguments";
@@ -77,12 +83,26 @@ describe("configuration centralisée", () => {
             lightweight: false,
             expectiminimax: true,
             expectiminimaxMaxDepth: "2",
+            expectiminimaxMaxDepth1: "2",
+            expectiminimaxMaxDepth2: "2",
             expectiminimaxBranchWidth: "5",
+            expectiminimaxBranchWidth1: "5",
+            expectiminimaxBranchWidth2: "5",
             expectiminimaxNodeBudget: "250",
+            expectiminimaxNodeBudget1: "250",
+            expectiminimaxNodeBudget2: "250",
             strategicTimeBudgetMs: "250",
+            strategicTimeBudgetMs1: "250",
+            strategicTimeBudgetMs2: "250",
             adaptiveSearchEnabled: true,
+            adaptiveSearchEnabled1: true,
+            adaptiveSearchEnabled2: true,
             maxAdaptiveNodeBudget: "1000",
+            maxAdaptiveNodeBudget1: "1000",
+            maxAdaptiveNodeBudget2: "1000",
             reservedCriticalNodes: "500",
+            reservedCriticalNodes1: "500",
+            reservedCriticalNodes2: "500",
             simulationMode: "classic",
             engine1: "heuristic",
             engine2: "heuristic",
@@ -104,5 +124,41 @@ describe("configuration centralisée", () => {
         simulationDefaults.seed = null;
         expect(parseSimulationArguments([], getDefaultGameConfiguration()).options.seed).toBe(123456);
         expect(parseSimulationArguments(["--seed", "99"], getDefaultGameConfiguration()).options.seed).toBe(99);
+    });
+
+    it("désactive uniquement les champs du joueur piloté par la recherche adaptative", () => {
+        const values = { ...createInitialFormValues() };
+        values.engine1 = "minimax";
+        values.engine2 = "hybrid";
+        values.expectiminimaxMaxDepth1 = "3";
+        values.expectiminimaxMaxDepth2 = "6";
+        values.adaptiveSearchEnabled1 = true;
+        values.adaptiveSearchEnabled2 = false;
+
+        const markup = renderToStaticMarkup(
+            createElement(SimulationSettingsFields, {
+                values,
+                onChange: () => undefined,
+            }),
+        );
+        expect(markup).toContain("Recherche du joueur 1 — Minimax");
+        expect(markup).toContain("Recherche du joueur 2 — hybride");
+        expect(markup.match(/disabled=""/g)).toHaveLength(6);
+        expect(markup).toContain(
+            "Les paramètres sont automatiquement déterminés par le moteur",
+        );
+
+        const built = buildSimulationOptions(values);
+        if ("error" in built) throw new Error(built.error);
+        expect(built.options.playerOptions?.[1]).toMatchObject({
+            adaptiveSearchEnabled: true,
+            expectiminimaxMaxDepth: 3,
+        });
+        expect(built.options.playerOptions?.[2]).toMatchObject({
+            adaptiveSearchEnabled: false,
+            expectiminimaxMaxDepth: 6,
+        });
+        expect(values.expectiminimaxMaxDepth1).toBe("3");
+        expect(values.expectiminimaxMaxDepth2).toBe("6");
     });
 });

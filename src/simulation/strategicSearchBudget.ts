@@ -19,6 +19,8 @@ export interface SearchBudget {
     actionsPerTurn: number;
     quiescenceNodes: number;
     quiescenceNodeLimit: number;
+    quiescenceEnabled: boolean;
+    quiescenceMaxDepth: number;
     workLimit: number;
 }
 
