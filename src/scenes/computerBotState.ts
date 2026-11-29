@@ -53,6 +53,10 @@ export function createComputerBotContext(input: ComputerBotStateInput): PlayerTu
         currentPlayer: 2,
         startingPlayer: 1,
         ...createBotDecisionSettings(input.configuration, input.options),
+        engines: {
+            1: input.options.engine1 ?? "heuristic",
+            2: input.options.engine2 ?? "heuristic",
+        },
         profiles,
         tactics: {
             1: chooseBotTactic(profiles[1], profiles[2]).tactic,

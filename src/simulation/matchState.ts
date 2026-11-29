@@ -116,6 +116,13 @@ export function cloneMatchState(state: MatchState): MatchState {
         summonedByMonster: { ...state.statistics[player].summonedByMonster },
         symbolsSpent: { ...state.statistics[player].symbolsSpent },
         actionsSkippedByReason: { ...state.statistics[player].actionsSkippedByReason },
+        strategicDecisions: state.statistics[player].strategicDecisions
+            ? Object.fromEntries(
+                  Object.entries(state.statistics[player].strategicDecisions).map(
+                      ([category, metrics]) => [category, metrics ? { ...metrics } : metrics],
+                  ),
+              )
+            : undefined,
     });
 
     return {
@@ -164,6 +171,9 @@ export function createStrategicSnapshot(
         tactics: state.tactics,
         currentPlayer: player,
         turn: state.turn,
+        ...(state.strategyWeights
+            ? { strategyWeights: state.strategyWeights[player] }
+            : {}),
     };
 }
 

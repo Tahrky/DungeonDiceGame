@@ -268,15 +268,15 @@ export function findPlacement(
     });
 }
 
-export function findBestSummonPlacementPair(
+export function findSummonPlacementChoices(
     state: MatchState,
     board: BoardDefinition,
     player: PlayerId,
-    monsters: readonly Monster[],
-): SummonChoice | null {
+    limit = SUMMON_PAIR_PLACEMENT_CANDIDATES,
+): PatternPlacement[] {
     const context = createSummonSearchContext(state, board, player);
     const { scoreSpawn, scorePlacement } = createPlacementScorer(state, board, player, context);
-    const placements = findValidPlacements({ ...context.options, scoreSpawn })
+    return findValidPlacements({ ...context.options, scoreSpawn })
         .map((placement) => ({
             ...placement,
             score:
@@ -289,7 +289,22 @@ export function findBestSummonPlacementPair(
                 first.position.y - second.position.y ||
                 first.position.x - second.position.x,
         )
-        .slice(0, SUMMON_PAIR_PLACEMENT_CANDIDATES);
+        .slice(0, limit)
+        .map(({ position, cells }) => ({ position, cells }));
+}
+
+export function findBestSummonPlacementPair(
+    state: MatchState,
+    board: BoardDefinition,
+    player: PlayerId,
+    monsters: readonly Monster[],
+): SummonChoice | null {
+    const placements = findSummonPlacementChoices(
+        state,
+        board,
+        player,
+        SUMMON_PAIR_PLACEMENT_CANDIDATES,
+    );
     if (placements.length === 0) return null;
 
     const snapshot = createStrategicSnapshot(state, board, player);

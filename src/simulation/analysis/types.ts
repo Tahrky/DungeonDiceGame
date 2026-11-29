@@ -37,6 +37,21 @@ export interface AnalyzablePlayerStats {
     searchNodes?: number;
     searchBudgetReached?: number;
     transpositionsUsed?: number;
+    strategicDecisions?: Partial<
+        Record<
+            "convert" | "summon" | "move" | "attack",
+            {
+                decisions: number;
+                candidates: number;
+                nodes: number;
+                maxDepth: number;
+                pruned: number;
+                changedFromHeuristic: number;
+                selectedScore: number;
+                decisionTimeMs: number;
+            }
+        >
+    >;
 }
 
 export type AnalyzableFinalMonster = Pick<
@@ -59,6 +74,12 @@ export interface AnalyzableMatch {
     finalBoard: FinalBoard;
     finalMonsters: AnalyzableFinalMonster[];
     history: SimulationEvent[];
+    decisionTraces?: Array<{
+        turn: number;
+        player: PlayerId;
+        action: "convert" | "summon" | "move" | "attack" | "endTurn";
+        selectedIndex: number;
+    }>;
 }
 
 export interface SimulationData {

@@ -127,6 +127,21 @@ export interface PlayerSimulationStats {
     nodesBeyondFirstThree: number;
     searchBudgetReached: number;
     transpositionsUsed: number;
+    strategicDecisions?: Partial<
+        Record<
+            "convert" | "summon" | "move" | "attack",
+            {
+                decisions: number;
+                candidates: number;
+                nodes: number;
+                maxDepth: number;
+                pruned: number;
+                changedFromHeuristic: number;
+                selectedScore: number;
+                decisionTimeMs: number;
+            }
+        >
+    >;
 }
 
 export interface FinalBoard {
@@ -174,13 +189,17 @@ export interface MatchResult {
 export interface TacticalDecisionTrace {
     turn: number;
     player: PlayerId;
-    action: "attack";
+    action: "convert" | "summon" | "move" | "attack" | "endTurn";
     candidates: Array<{
         attackerMonsterId: string;
         attackIndex: number;
         target: Position;
         features: TacticalAttackValue;
         score: number;
+        actionType?: "convert" | "summon" | "move" | "attack";
+        selected?: boolean;
+        summary?: string;
+        selectedIndex?: number;
     }>;
     selectedIndex: number;
 }

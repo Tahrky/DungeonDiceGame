@@ -1,7 +1,6 @@
 import { DICE } from "../data/dice";
 import type { BoardDefinition } from "../game/boards";
 import {
-    canDeployMonsterForProfile,
     chooseBotTactic,
     chooseSymbolConversion,
     getLowestProtectedCost,
@@ -10,7 +9,7 @@ import {
 } from "../game/botStrategy";
 import { convertReservedSymbols, rollDieSymbol } from "../game/diceResources";
 import type { GameConfiguration } from "../game/gameConfiguration";
-import { canInvokeMonster, getInvokedMonsterCount, opposingPlayer } from "../game/matchRules";
+import { getInvokedMonsterCount, opposingPlayer } from "../game/matchRules";
 import {
     canUseActionThisTurn,
     getMovementActionsPerTurn,
@@ -18,14 +17,13 @@ import {
 import type { DiceSymbol, Monster, PlayerId } from "../types/GameTypes";
 import { finishPlayerTurn, getLegalAttackCosts } from "./combat";
 import { getMonsterMovementCost, isMonsterAsleep } from "../game/statusEffects";
-import { decideAttacks } from "./combat/attackDecision";
 import { executeAttack } from "./combat/attackExecution";
 import { resolveAttackChoice } from "./combat/attackChoices";
-import { decideDeployments, executeDeploymentAction } from "./deployment";
+import { executeDeploymentAction } from "./deployment";
 import { addEvent, getPlayerMonsters, type MatchState } from "./matchState";
-import { decideMovements, executeMovement } from "./movement";
-import { hasAvailablePlacement } from "./summonPlacement";
+import { executeMovement } from "./movement";
 import type { BotAction } from "./botAction";
+import { chooseStrategicAction } from "./strategicDecision";
 
 export interface PlayerTurnContext {
     state: MatchState;
@@ -53,32 +51,6 @@ function rollDice(
     );
     for (const symbol of rolled) state.reserves[player][symbol]++;
     return rolled;
-}
-
-function getInvocableMonsters(
-    { state, configuration, board, deckMonsters }: PlayerTurnContext,
-    player: PlayerId,
-): Monster[] {
-    if (getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer) {
-        return [];
-    }
-    const deployedCosts = state.monsters
-        .filter((monster) => monster.owner === player)
-        .map((monster) => monster.monster.cost);
-    const canDeploy = (monster: Monster) =>
-        canInvokeMonster(state.monsters, player, monster.id, configuration) &&
-        canDeployMonsterForProfile(monster, state.profiles[player], deployedCosts);
-    if (hasAvailablePlacement(state, board, player)) return deckMonsters[player].filter(canDeploy);
-
-    const stats = state.statistics[player];
-    stats.noLegalPlacementTurns++;
-    const invocation = state.reserves[player].invocation;
-    if (deckMonsters[player].some((monster) => monster.cost <= invocation && canDeploy(monster))) {
-        stats.blockedInvocationAttempts++;
-        stats.actionsSkippedByReason.noLegalPlacement =
-            (stats.actionsSkippedByReason.noLegalPlacement ?? 0) + 1;
-    }
-    return [];
 }
 
 function getUsableMovementCosts(state: MatchState, player: PlayerId): number[] {
@@ -140,33 +112,18 @@ export function createConversionDecider(
     };
 }
 
-function* decideConversions(
-    context: PlayerTurnContext,
-    player: PlayerId,
-    invocableMonsters: readonly Monster[],
-): Generator<Extract<BotAction, { type: "convert" }>> {
-    const decide = createConversionDecider(context, player, invocableMonsters);
-    for (;;) {
-        const choice = decide();
-        if (!choice) return;
-        yield { type: "convert", player, choice };
-    }
-}
-
 function* decideActions(context: PlayerTurnContext, player: PlayerId): Generator<BotAction> {
     const { state, configuration, board, deckMonsters } = context;
     const stats = state.statistics[player];
     const { summoned, attacks, movements } = stats;
-    yield* decideDeployments(
-        state,
-        configuration,
-        board,
-        state.profiles[player],
-        deckMonsters[player],
-    );
-    yield* decideAttacks(state, board);
-    yield* decideMovements(state, board);
-    yield* decideAttacks(state, board);
+    const strategicContext = { state, configuration, board, deckMonsters };
+    let decisions = 0;
+    while (state.winner === null && decisions < 100) {
+        const action = chooseStrategicAction(strategicContext, player);
+        if (!action) break;
+        yield action;
+        decisions++;
+    }
 
     const hasSummoned = stats.summoned !== summoned;
     const hasAttacked = stats.attacks !== attacks;
@@ -211,7 +168,6 @@ export function* decidePlayerTurn(
     player: PlayerId,
 ): Generator<BotAction> {
     yield { type: "roll", player };
-    yield* decideConversions(context, player, getInvocableMonsters(context, player));
     yield* decideActions(context, player);
     yield { type: "endTurn", player };
 }

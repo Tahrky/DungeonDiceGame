@@ -69,7 +69,7 @@ export function restoreBotSnapshot(snapshot: BotSnapshot): {
     const random = restoreMatchRandomStreams(randomState);
     return {
         context: {
-            state: { ...state, actionRandom: random.actions },
+            state: { ...state, nextTurnDice: state.nextTurnDice, actionRandom: random.actions },
             configuration,
             board,
             random: random.dice,

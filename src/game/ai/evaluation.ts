@@ -1,5 +1,9 @@
 import { getStartingPositions } from "../boards";
-import type { BotProfile, BotTactic } from "../botStrategy";
+import {
+    DEFAULT_BOT_STRATEGY_WEIGHTS,
+    type BotProfile,
+    type BotTactic,
+} from "../botStrategy";
 import { getGridDistance, positionKey } from "../geometry";
 import { opposingPlayer } from "../matchRules";
 import type { DiceReserve, PlacedMonster } from "../../types/GameTypes";
@@ -24,13 +28,16 @@ const PROFILE_WEIGHTS: Record<BotProfile, Record<BotTactic, number>> = {
     greedy: { offense: 1.4, hunt: 1, balanced: 1, defense: 0.8 },
 };
 
-function getArmyValue(monsters: readonly PlacedMonster[]): number {
+function getArmyValue(
+    monsters: readonly PlacedMonster[],
+    weights = DEFAULT_BOT_STRATEGY_WEIGHTS,
+): number {
     return monsters.reduce(
         (total, monster) =>
             total +
-            monster.currentHp * 2 +
-            getOffenseValue(monster.monster) * 3 +
-            getSupportValue(monster.monster),
+            monster.currentHp * 2 * weights.monsterDurability +
+            getOffenseValue(monster.monster) * 3 * weights.monsterOffense +
+            getSupportValue(monster.monster) * weights.monsterSupport,
         0,
     );
 }
@@ -82,7 +89,8 @@ export function evaluateStrategicState(snapshot: StrategicSnapshot): number {
     if (enemyBase === 1) baseScore += 50;
     if (ownBase === 1) baseScore -= 50;
 
-    const armyScore = getArmyValue(own) - getArmyValue(enemies);
+    const weights = snapshot.strategyWeights ?? DEFAULT_BOT_STRATEGY_WEIGHTS;
+    const armyScore = getArmyValue(own, weights) - getArmyValue(enemies, weights);
     const eliminationScore =
         own.length === 0 ? -35 : enemies.length === 0 ? 35 : (own.length - enemies.length) * 2;
     const territoryScore = (countTerritory(own) - countTerritory(enemies)) * 0.8;
@@ -91,13 +99,14 @@ export function evaluateStrategicState(snapshot: StrategicSnapshot): number {
         getRouteCoverage(own, enemies, starts[opponent], routeBoard);
     const resourceScore =
         (countResources(snapshot.reserves[player]) - countResources(snapshot.reserves[opponent])) *
-        0.25;
+        0.25 *
+        weights.costEfficiency;
 
     return (
         baseScore +
         armyScore * weight +
-        territoryScore * weight +
-        routeScore * 2 * weight +
+        territoryScore * weight * weights.territoryExpansion +
+        routeScore * 2 * weight * weights.routeDenial +
         resourceScore +
         getTacticalScore(tactic, own, enemies) +
         eliminationScore * weight
