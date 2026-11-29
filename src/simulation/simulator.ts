@@ -57,6 +57,7 @@ export function createInitialState(
         currentPlayer: startingPlayer,
         startingPlayer,
         debug: options.debug ?? false,
+        recordHistory: options.lightweight !== true || options.debug === true,
         protectFirstDeployment: configuration.protectFirstDeployment,
         ...createBotDecisionSettings(configuration, options),
         strategyWeights,
@@ -189,6 +190,20 @@ function createMatch(
                     : state.engines?.[player] === "minimax" ||
                         state.engines?.[player] === "hybrid" ||
                         options.expectiminimax === true);
+            state.strategicTimeBudgetMs =
+                playerSearchOptions?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs;
+            state.adaptiveSearchEnabled =
+                playerSearchOptions?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true;
+            state.adaptiveDepthEnabled =
+                playerSearchOptions?.adaptiveDepthEnabled ?? options.adaptiveDepthEnabled ?? true;
+            state.adaptiveWidthEnabled =
+                playerSearchOptions?.adaptiveWidthEnabled ?? options.adaptiveWidthEnabled ?? true;
+            state.adaptiveBudgetEnabled =
+                playerSearchOptions?.adaptiveBudgetEnabled ?? options.adaptiveBudgetEnabled ?? true;
+            state.maxAdaptiveNodeBudget =
+                playerSearchOptions?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget;
+            state.reservedCriticalNodes =
+                playerSearchOptions?.reservedCriticalNodes ?? options.reservedCriticalNodes;
             const startedAt = turnDurationsMs ? performance.now() : 0;
             playPlayerTurn(context, player);
             if (turnDurationsMs) turnDurationsMs[player].push(performance.now() - startedAt);
@@ -234,6 +249,15 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     ) {
         throw new RangeError("L’option de mesure des tours est invalide.");
     }
+    if (options.lightweight !== undefined && typeof options.lightweight !== "boolean") {
+        throw new RangeError("L’option de simulation légère est invalide.");
+    }
+    if (
+        options.strategicTimeBudgetMs !== undefined &&
+        (!Number.isInteger(options.strategicTimeBudgetMs) || options.strategicTimeBudgetMs < 1)
+    ) {
+        throw new RangeError("Le budget temporel stratégique est invalide.");
+    }
     if (options.playerOptions !== undefined) {
         const players: unknown = options.playerOptions;
         if (
@@ -246,12 +270,21 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                         ([key, enabled]) =>
                             (key === "movementAttackCombos" ||
                                 key === "summonPlacementPairs" ||
-                                key === "expectiminimax")
+                                key === "expectiminimax" ||
+                                key === "adaptiveSearchEnabled" ||
+                                key === "adaptiveDepthEnabled" ||
+                                key === "adaptiveWidthEnabled" ||
+                                key === "adaptiveBudgetEnabled")
                                 ? typeof enabled !== "boolean"
                                 : (key === "expectiminimaxMaxDepth" ||
                                       key === "expectiminimaxBranchWidth" ||
-                                      key === "expectiminimaxNodeBudget")
-                                  ? !Number.isInteger(enabled) || (enabled as number) < 1
+                                          key === "expectiminimaxNodeBudget" ||
+                                          key === "strategicTimeBudgetMs" ||
+                                          key === "maxAdaptiveNodeBudget" ||
+                                          key === "reservedCriticalNodes")
+                                  ? !Number.isInteger(enabled) ||
+                                    (enabled as number) <
+                                        (key === "reservedCriticalNodes" ? 0 : 1)
                                   : true,
                     ),
             )
@@ -341,9 +374,7 @@ export function runSimulations(
         const match = createMatch(
             matchIndex + 1,
             (options.seed + (pairedTournament ? repetitionIndex : matchIndex)) >>> 0,
-            (pairedTournament ? repetitionIndex : matchupIndex + repetitionIndex) % 2 === 0
-                ? 1
-                : 2,
+            (matchupIndex + repetitionIndex) % 2 === 0 ? 1 : 2,
             {
                 ...options,
                 ...(profilePair ?? {}),

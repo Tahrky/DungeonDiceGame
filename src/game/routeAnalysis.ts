@@ -54,6 +54,7 @@ const UNREACHABLE_ANALYSIS: PotentialRouteAnalysis = {
 };
 
 const analysisCache = new Map<string, PotentialRouteAnalysis>();
+const performanceMetrics = { routeAnalyses: 0, cacheHits: 0, cacheMisses: 0 };
 
 function getAnalysisCacheKey(
     board: BoardDefinition,
@@ -84,9 +85,28 @@ function getAnalysisCacheKey(
 }
 
 function cacheAnalysis(key: string, analysis: PotentialRouteAnalysis): PotentialRouteAnalysis {
-    if (analysisCache.size >= MAX_CACHED_ANALYSES) analysisCache.clear();
+    if (analysisCache.size >= MAX_CACHED_ANALYSES) {
+        const oldest = analysisCache.keys().next().value;
+        if (oldest !== undefined) analysisCache.delete(oldest);
+    }
     analysisCache.set(key, analysis);
     return analysis;
+}
+
+function getCachedAnalysis(key: string): PotentialRouteAnalysis | undefined {
+    const cached = analysisCache.get(key);
+    if (!cached) {
+        performanceMetrics.cacheMisses++;
+        return undefined;
+    }
+    performanceMetrics.cacheHits++;
+    analysisCache.delete(key);
+    analysisCache.set(key, cached);
+    return cached;
+}
+
+export function getRouteAnalysisPerformanceMetrics(): Readonly<typeof performanceMetrics> {
+    return { ...performanceMetrics };
 }
 
 function validateCellCosts(cellCosts: ReadonlyMap<string, number> | undefined): void {
@@ -170,8 +190,9 @@ export function analyzePotentialRoutes(
     assertRouteEndpoints(board, start, goal);
     validateCellCosts(options.cellCosts);
     const cacheKey = getAnalysisCacheKey(board, start, goal, options);
-    const cached = analysisCache.get(cacheKey);
+    const cached = getCachedAnalysis(cacheKey);
     if (cached) return cached;
+    performanceMetrics.routeAnalyses++;
 
     const grid = createRouteGrid(board, start, goal, options.blockedCells ?? [], options.cellCosts);
     const startIndex = getCellIndex(board, start);

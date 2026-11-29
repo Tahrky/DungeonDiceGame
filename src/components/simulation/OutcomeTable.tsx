@@ -14,6 +14,7 @@ function formatPercentage(value: number): string {
 }
 
 function formatRate({ wins, matches, winRate, confidenceInterval }: OutcomeRate): string {
+    if (matches === 0) return "0/0 · aucun échantillon";
     if (winRate === null || !confidenceInterval) return "Indisponible";
     const { lowerBound, upperBound } = confidenceInterval;
     return `${wins}/${matches} · ${formatPercentage(winRate)} (${formatPercentage(lowerBound)}–${formatPercentage(upperBound)})`;

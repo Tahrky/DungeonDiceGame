@@ -33,6 +33,13 @@ export interface PlayerSimulationOptions {
     expectiminimaxMaxDepth?: number;
     expectiminimaxBranchWidth?: number;
     expectiminimaxNodeBudget?: number;
+    strategicTimeBudgetMs?: number;
+    adaptiveSearchEnabled?: boolean;
+    adaptiveDepthEnabled?: boolean;
+    adaptiveWidthEnabled?: boolean;
+    adaptiveBudgetEnabled?: boolean;
+    maxAdaptiveNodeBudget?: number;
+    reservedCriticalNodes?: number;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {
@@ -49,6 +56,7 @@ export interface SimulationOptions extends BotDecisionOptions {
     recordDecisionTraces?: boolean;
     playerOptions?: Partial<Record<PlayerId, PlayerSimulationOptions>>;
     measureTurnDurations?: boolean;
+    lightweight?: boolean;
     strategyWeights?: BotStrategyWeightMap;
     configurationFile?: string;
     deck1?: string[];
@@ -139,6 +147,13 @@ export interface PlayerSimulationStats {
                 changedFromHeuristic: number;
                 selectedScore: number;
                 decisionTimeMs: number;
+                candidateGenerated?: number;
+                candidateScored?: number;
+                statesCloned?: number;
+                evaluations?: number;
+                routeAnalyses?: number;
+                cacheHits?: number;
+                cacheMisses?: number;
             }
         >
     >;
@@ -202,6 +217,29 @@ export interface TacticalDecisionTrace {
         selectedIndex?: number;
     }>;
     selectedIndex: number;
+    performance?: StrategicDecisionPerformance;
+    criticality?: "quiet" | "normal" | "high" | "critical";
+    criticalityScore?: number;
+    criticalityReasons?: string[];
+    searchConfiguration?: {
+        maxDepth: number;
+        branchWidth: number;
+        nodeBudget: number;
+        timeBudgetMs?: number;
+        criticality: "quiet" | "normal" | "high" | "critical";
+        usedReserve: boolean;
+    };
+}
+
+export interface StrategicDecisionPerformance {
+    candidateGenerated: number;
+    candidateScored: number;
+    statesCloned: number;
+    evaluations: number;
+    routeAnalyses: number;
+    cacheHits: number;
+    cacheMisses: number;
+    searchTimeMs: number;
 }
 
 export interface SimulationBatchResult {

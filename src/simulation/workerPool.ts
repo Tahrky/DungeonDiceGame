@@ -53,6 +53,8 @@ export type SimulationWorkerResponse =
           readonly type: "progress";
           readonly startIndex: number;
           readonly completedGames: number;
+          readonly activeMatch?: number;
+          readonly lastMatchTimeMs?: number;
       }
     | {
           readonly type: "complete";

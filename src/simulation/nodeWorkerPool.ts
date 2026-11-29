@@ -23,6 +23,8 @@ type WorkerResponse =
           readonly type: "progress";
           readonly taskId: number;
           readonly completedMatches: number;
+          readonly activeMatch: number;
+          readonly lastMatchTimeMs: number;
       }
     | {
           readonly type: "complete";
@@ -41,6 +43,9 @@ interface PendingTask extends SimulationTask {
     readonly resolve: (result: SimulationBatchResult) => void;
     readonly reject: (error: Error) => void;
     completedMatches: number;
+    startedAt?: number;
+    lastProgressAt?: number;
+    activeMatch?: number;
 }
 
 interface WorkerSlot {
@@ -130,6 +135,30 @@ export class NodeSimulationWorkerPool {
         await Promise.all(this.slots.map(({ worker }) => worker.terminate()));
     }
 
+    getDiagnostics() {
+        const now = performance.now();
+        return {
+            workers: this.slots.length,
+            activeWorkers: this.slots.filter(({ currentTask }) => currentTask !== undefined).length,
+            queuedTasks: this.queue.length,
+            tasks: this.slots.flatMap(({ currentTask }) =>
+                currentTask
+                    ? [
+                          {
+                              taskId: currentTask.taskId,
+                              activeMatch: currentTask.activeMatch ?? currentTask.startIndex + 1,
+                              completedMatches: currentTask.completedMatches,
+                              remainingMatches:
+                                  currentTask.options.games - currentTask.completedMatches,
+                              idleMs: Math.max(0, now - (currentTask.lastProgressAt ?? now)),
+                              elapsedMs: Math.max(0, now - (currentTask.startedAt ?? now)),
+                          },
+                      ]
+                    : [],
+            ),
+        };
+    }
+
     private ensureOpen(): void {
         if (this.failure) throw this.failure;
         if (this.closed) throw new Error("Le pool de simulation est fermé.");
@@ -142,6 +171,8 @@ export class NodeSimulationWorkerPool {
             const task = this.queue.shift();
             if (!task) return;
             slot.currentTask = task;
+            task.startedAt = performance.now();
+            task.lastProgressAt = task.startedAt;
             try {
                 slot.worker.postMessage({
                     taskId: task.taskId,
@@ -178,6 +209,8 @@ export class NodeSimulationWorkerPool {
             }
             const delta = response.completedMatches - task.completedMatches;
             task.completedMatches = response.completedMatches;
+            task.lastProgressAt = performance.now();
+            task.activeMatch = response.activeMatch;
             if (task.progress) task.progress.completedMatches += delta;
             task.onProgress?.(task.progress?.completedMatches ?? response.completedMatches);
             return;
@@ -207,6 +240,7 @@ export function startNodeSimulationWorker(): void {
     if (!port) throw new Error("Le port parent du worker de simulation est absent.");
 
     port.on("message", (task: SimulationTask) => {
+        let lastCompletedAt = performance.now();
         try {
             const result = runSimulations(
                 task.options,
@@ -214,13 +248,15 @@ export function startNodeSimulationWorker(): void {
                 task.board,
                 task.startIndex,
                 (completedMatches) => {
-                    if (completedMatches % 10 === 0 || completedMatches === task.options.games) {
-                        port.postMessage({
-                            type: "progress",
-                            taskId: task.taskId,
-                            completedMatches,
-                        } satisfies WorkerResponse);
-                    }
+                    const completedAt = performance.now();
+                    port.postMessage({
+                        type: "progress",
+                        taskId: task.taskId,
+                        completedMatches,
+                        activeMatch: task.startIndex + completedMatches + 1,
+                        lastMatchTimeMs: completedAt - lastCompletedAt,
+                    } satisfies WorkerResponse);
+                    lastCompletedAt = completedAt;
                 },
             );
             port.postMessage({

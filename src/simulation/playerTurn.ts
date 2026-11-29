@@ -118,11 +118,35 @@ function* decideActions(context: PlayerTurnContext, player: PlayerId): Generator
     const { summoned, attacks, movements } = stats;
     const strategicContext = { state, configuration, board, deckMonsters };
     let decisions = 0;
+    const seenPositions = new Set<string>();
     while (state.winner === null && decisions < 100) {
+        const before = createDecisionPositionKey(state, player);
+        if (seenPositions.has(before)) state.statistics[player].ineffectiveActions++;
+        seenPositions.add(before);
         const action = chooseStrategicAction(strategicContext, player);
         if (!action) break;
         yield action;
         decisions++;
+        if (createDecisionPositionKey(state, player) === before) {
+            state.statistics[player].ineffectiveActions++;
+            addEvent(state, {
+                turn: state.turn,
+                player,
+                type: "strategy",
+                description: "Arrêt de sécurité : la décision sélectionnée n’a pas modifié l’état.",
+            });
+            break;
+        }
+    }
+    if (decisions >= 100) {
+        state.statistics[player].actionsSkippedByReason.decisionSafetyLimit =
+            (state.statistics[player].actionsSkippedByReason.decisionSafetyLimit ?? 0) + 1;
+        addEvent(state, {
+            turn: state.turn,
+            player,
+            type: "strategy",
+            description: "Limite de sécurité des décisions atteinte (100 actions).",
+        });
     }
 
     const hasSummoned = stats.summoned !== summoned;
@@ -132,6 +156,28 @@ function* decideActions(context: PlayerTurnContext, player: PlayerId): Generator
     if (!hasAttacked) stats.turnsWithoutAttack++;
     if (!hasMoved) stats.turnsWithoutMovement++;
     if (!hasSummoned && !hasAttacked && !hasMoved) stats.turnsWithoutUsefulAction++;
+}
+
+function createDecisionPositionKey(state: MatchState, player: PlayerId): string {
+    const reserve = state.reserves[player];
+    return [
+        reserve.invocation,
+        reserve.attack,
+        reserve.movement,
+        state.health[1],
+        state.health[2],
+        ...state.monsters.map((monster) =>
+            [
+                monster.id,
+                monster.position.x,
+                monster.position.y,
+                monster.currentHp,
+                monster.attacksUsedThisTurn,
+                monster.movementsUsedThisTurn,
+                monster.attackCooldowns.join(","),
+            ].join(":"),
+        ),
+    ].join("|");
 }
 
 export function recordBotTurn(

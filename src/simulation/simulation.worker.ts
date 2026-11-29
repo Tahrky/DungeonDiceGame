@@ -4,13 +4,18 @@ import type { SimulationWorkerRequest, SimulationWorkerResponse } from "./worker
 self.addEventListener("message", (event: MessageEvent<SimulationWorkerRequest>) => {
     const { options, configuration, startIndex } = event.data;
     try {
-        const result = runSimulations(options, configuration, undefined, startIndex, (completedGames) =>
+        let lastCompletedAt = performance.now();
+        const result = runSimulations(options, configuration, undefined, startIndex, (completedGames) => {
+            const completedAt = performance.now();
             self.postMessage({
                 type: "progress",
                 startIndex,
                 completedGames,
-            } satisfies SimulationWorkerResponse),
-        );
+                activeMatch: startIndex + completedGames + 1,
+                lastMatchTimeMs: completedAt - lastCompletedAt,
+            } satisfies SimulationWorkerResponse);
+            lastCompletedAt = completedAt;
+        });
         self.postMessage({
             type: "complete",
             startIndex,

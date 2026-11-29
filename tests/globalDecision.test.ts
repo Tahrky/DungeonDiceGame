@@ -145,3 +145,69 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
         )).toBe(true);
     });
 });
+
+it("partage le budget entre tous les candidats et conserve une décision si le temps manque", () => {
+    const context = createContext("minimax");
+    context.state.expectiminimaxConfig = { maxDepth: 3, branchWidth: 6, nodeBudget: 10 };
+    context.state.strategicTimeBudgetMs = 1;
+    addMonster(context, "attacker", "ghost", 1, 3, 3);
+    addMonster(context, "target", "ghost", 2, 4, 3);
+    context.state.reserves[1].attack = 1;
+
+    expect(chooseStrategicAction(context, 1)?.type).toBeDefined();
+    const metrics = context.state.statistics[1].strategicDecisions;
+    const allocation = Object.values(metrics ?? {}).reduce(
+        (total, value) => total + (value?.statesCloned ?? 0),
+        0,
+    );
+    expect(context.state.statistics[1].searchNodes + allocation).toBeLessThanOrEqual(10);
+});
+
+it("n'altère jamais l'état réel pendant la génération ou la recherche", () => {
+    const context = createContext("minimax");
+    addMonster(context, "attacker", "ghost", 1, 3, 3);
+    addMonster(context, "target", "ghost", 2, 4, 3);
+    context.state.reserves[1].attack = 2;
+    context.state.reserves[1].movement = 2;
+    const before = structuredClone({
+        reserves: context.state.reserves,
+        health: context.state.health,
+        monsters: context.state.monsters,
+    });
+
+    chooseStrategicAction(context, 1);
+
+    expect({
+        reserves: context.state.reserves,
+        health: context.state.health,
+        monsters: context.state.monsters,
+    }).toEqual(before);
+});
+
+it("exécute une victoire immédiate sans consommer de budget de recherche", () => {
+    const context = createContext("minimax");
+    context.state.health[2] = 1;
+    addMonster(context, "finisher", "ghost", 1, 7, 4);
+    context.state.reserves[1].attack = 1;
+
+    expect(chooseStrategicAction(context, 1)?.type).toBe("attack");
+    const trace = context.state.decisionTraces?.[0];
+    expect(trace?.criticality).toBe("critical");
+    expect(trace?.criticalityReasons).toContain("victoire immédiate disponible");
+    expect(context.state.statistics[1].searchNodes).toBe(0);
+});
+
+it("réduit le calcul des positions calmes mais réserve du budget aux situations tactiques", () => {
+    const quiet = createContext("minimax");
+    quiet.board = createCustomBoard(15, 9);
+    addMonster(quiet, "traveler", "ghost", 1, 1, 4);
+    quiet.state.reserves[1].movement = 1;
+    quiet.state.expectiminimaxConfig = { maxDepth: 3, branchWidth: 6, nodeBudget: 120 };
+    chooseStrategicAction(quiet, 1);
+
+    const trace = quiet.state.decisionTraces?.[0];
+    expect(trace?.criticality).toBe("quiet");
+    expect(trace?.searchConfiguration?.maxDepth).toBe(1);
+    expect(trace?.searchConfiguration?.branchWidth).toBe(2);
+    expect(trace?.searchConfiguration?.nodeBudget).toBeLessThan(120);
+});

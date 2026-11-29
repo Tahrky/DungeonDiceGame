@@ -131,6 +131,34 @@ describe("simulation de matchs", () => {
         expect(result.options).not.toHaveProperty("lightResults");
     });
 
+    it("supprime uniquement l’historique en mode léger", () => {
+        const options: SimulationOptions = {
+            games: 1,
+            seed: 42,
+            maxTurns: 3,
+            profile1: "balanced",
+            profile2: "balanced",
+        };
+        const normal = runSimulations(options).matches[0];
+        const light = runSimulations({ ...options, lightweight: true }).matches[0];
+        if (!normal || !light) throw new Error("Matchs de test attendus.");
+
+        expect(light.history).toEqual([]);
+        expect({
+            winner: light.winner,
+            turns: light.turns,
+            statistics: light.statistics,
+            finalMonsters: light.finalMonsters,
+            remainingResources: light.remainingResources,
+        }).toEqual({
+            winner: normal.winner,
+            turns: normal.turns,
+            statistics: normal.statistics,
+            finalMonsters: normal.finalMonsters,
+            remainingResources: normal.remainingResources,
+        });
+    });
+
     it("ne trace les attaques que sur demande et conserve les options légales avec d’autres poids", () => {
         const options: SimulationOptions = {
             games: 1,

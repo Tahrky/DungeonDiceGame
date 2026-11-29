@@ -115,7 +115,7 @@ async function runSimulation(
           ? { ...options, profilePairs: createCrossProfilePairs() }
           : options;
     const startedAt = performance.now();
-    const progressInterval = Math.max(1, Math.ceil(runOptions.games / 10));
+    const progressInterval = Math.max(1, Math.ceil(runOptions.games / 100));
     let lastReported = 0;
     const result = await getWorkerPool().run(
         runOptions,

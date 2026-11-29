@@ -22,6 +22,8 @@ const SIMULATION_OPTIONS = new Set([
     "--output",
     "--strategy-weights",
     "--record-decisions",
+    "--measure-turns",
+    "--lightweight",
     "--complete-attack-phases",
     "--broader-attack-candidates",
     "--movement-attack-combos",
@@ -35,6 +37,10 @@ const SIMULATION_OPTIONS = new Set([
     "--tournament-profiles",
     "--minimax-depth",
     "--minimax-nodes",
+    "--strategic-time-budget",
+    "--fixed-search",
+    "--max-adaptive-nodes",
+    "--critical-reserve",
     "--hybrid-depth",
     "--cross-profile",
     "--train-bots",
@@ -170,6 +176,15 @@ export function parseSimulationArguments(
     const minimaxNodes = args.includes("--minimax-nodes")
         ? readIntegerOption(args, "--minimax-nodes", 250, 1, 100000)
         : undefined;
+    const strategicTimeBudgetMs = args.includes("--strategic-time-budget")
+        ? readIntegerOption(args, "--strategic-time-budget", 250, 1, 60_000)
+        : undefined;
+    const maxAdaptiveNodeBudget = args.includes("--max-adaptive-nodes")
+        ? readIntegerOption(args, "--max-adaptive-nodes", 500, 1, 100000)
+        : undefined;
+    const reservedCriticalNodes = args.includes("--critical-reserve")
+        ? readIntegerOption(args, "--critical-reserve", 250, 0, 100000)
+        : undefined;
     const hybridDepth = args.includes("--hybrid-depth")
         ? readIntegerOption(args, "--hybrid-depth", 2, 1, 10)
         : undefined;
@@ -193,9 +208,15 @@ export function parseSimulationArguments(
         ...(minimaxDepth === undefined ? {} : { expectiminimaxMaxDepth: minimaxDepth }),
         ...(hybridDepth === undefined ? {} : { expectiminimaxMaxDepth: hybridDepth }),
         ...(minimaxNodes === undefined ? {} : { expectiminimaxNodeBudget: minimaxNodes }),
+        ...(strategicTimeBudgetMs === undefined ? {} : { strategicTimeBudgetMs }),
+        ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),
+        ...(maxAdaptiveNodeBudget === undefined ? {} : { maxAdaptiveNodeBudget }),
+        ...(reservedCriticalNodes === undefined ? {} : { reservedCriticalNodes }),
         ...(tournamentProfiles === undefined ? {} : { tournamentProfiles }),
         debug: args.includes("--debug"),
         recordDecisionTraces: args.includes("--record-decisions"),
+        measureTurnDurations: args.includes("--measure-turns"),
+        lightweight: args.includes("--lightweight"),
         ...Object.fromEntries(
             OPTIONAL_SIMULATION_FLAGS.filter(([flag]) => args.includes(flag)).map(([, key]) => [
                 key,

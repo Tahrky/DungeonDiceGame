@@ -37,6 +37,7 @@ export function beginTurn(
     player: PlayerId,
 ): void {
     state.currentPlayer = player;
+    state.adaptiveBudgetSpentThisTurn = 0;
     for (const monster of state.monsters.filter((monster) => monster.owner === player)) {
         applyStatusDamage(state, monster, player);
     }

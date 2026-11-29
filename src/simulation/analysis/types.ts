@@ -49,6 +49,13 @@ export interface AnalyzablePlayerStats {
                 changedFromHeuristic: number;
                 selectedScore: number;
                 decisionTimeMs: number;
+                candidateGenerated?: number;
+                candidateScored?: number;
+                statesCloned?: number;
+                evaluations?: number;
+                routeAnalyses?: number;
+                cacheHits?: number;
+                cacheMisses?: number;
             }
         >
     >;
@@ -79,6 +86,16 @@ export interface AnalyzableMatch {
         player: PlayerId;
         action: "convert" | "summon" | "move" | "attack" | "endTurn";
         selectedIndex: number;
+        performance?: {
+            candidateGenerated: number;
+            candidateScored: number;
+            statesCloned: number;
+            evaluations: number;
+            routeAnalyses: number;
+            cacheHits: number;
+            cacheMisses: number;
+            searchTimeMs: number;
+        };
     }>;
 }
 

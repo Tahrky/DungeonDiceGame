@@ -5,8 +5,36 @@ import type { MatchResult } from "../src/simulation/types";
 import { getDefaultBoard } from "../src/game/boards";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { runSimulations } from "../src/simulation/simulator";
+import { analyzeSimulationData, parseSimulationData } from "../src/simulation/analysis";
 
 describe("tournoi des moteurs", () => {
+    it("alterne le joueur de départ dès le premier cycle", () => {
+        const result = runSimulations(
+            {
+                games: createAITournamentPairs().length,
+                seed: 42,
+                maxTurns: 1,
+                profile1: "balanced",
+                profile2: "balanced",
+                enginePairs: createAITournamentPairs(),
+                engineTournament: true,
+                expectiminimaxMaxDepth: 1,
+                expectiminimaxBranchWidth: 1,
+                expectiminimaxNodeBudget: 10,
+            },
+            getDefaultGameConfiguration(),
+            getDefaultBoard(),
+        );
+
+        expect(result.matches.filter((match) => match.startingPlayer === 1)).toHaveLength(3);
+        expect(result.matches.filter((match) => match.startingPlayer === 2)).toHaveLength(3);
+        const data = parseSimulationData(result);
+        if (!data) throw new Error("Export du tournoi attendu comme valide.");
+        const analytics = analyzeSimulationData(data);
+        expect(analytics.startingPlayerOutcomes[1].matches).toBe(3);
+        expect(analytics.startingPlayerOutcomes[2].matches).toBe(3);
+    });
+
     it("génère exactement les six confrontations standard", () => {
         expect(createAITournamentPairs()).toEqual([
             { engine1: "heuristic", engine2: "heuristic" },

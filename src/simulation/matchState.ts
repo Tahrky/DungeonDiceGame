@@ -18,6 +18,7 @@ export interface MatchState {
     currentPlayer: PlayerId;
     startingPlayer?: PlayerId;
     debug?: boolean;
+    recordHistory?: boolean;
     protectFirstDeployment?: boolean;
     completeAttackPhases?: boolean;
     broaderAttackCandidates?: boolean;
@@ -29,6 +30,14 @@ export interface MatchState {
         branchWidth: number;
         nodeBudget: number;
     };
+    strategicTimeBudgetMs?: number;
+    adaptiveSearchEnabled?: boolean;
+    adaptiveDepthEnabled?: boolean;
+    adaptiveWidthEnabled?: boolean;
+    adaptiveBudgetEnabled?: boolean;
+    maxAdaptiveNodeBudget?: number;
+    reservedCriticalNodes?: number;
+    adaptiveBudgetSpentThisTurn?: number;
     nextTurnDice?: {
         count: number;
         removeInvocationDiceWhenNoMonsters: boolean;
@@ -97,10 +106,11 @@ export function createStats(): PlayerSimulationStats {
 }
 
 export function addEvent(state: MatchState, event: SimulationEvent): void {
+    if (state.recordHistory === false) return;
     state.history.push(event);
 }
 
-export function cloneMatchState(state: MatchState): MatchState {
+export function cloneMatchState(state: MatchState, forSearch = false): MatchState {
     const cloneMonster = (monster: PlacedMonster): PlacedMonster => ({
         ...monster,
         attackUsesThisTurn: [...monster.attackUsesThisTurn],
@@ -116,7 +126,8 @@ export function cloneMatchState(state: MatchState): MatchState {
         summonedByMonster: { ...state.statistics[player].summonedByMonster },
         symbolsSpent: { ...state.statistics[player].symbolsSpent },
         actionsSkippedByReason: { ...state.statistics[player].actionsSkippedByReason },
-        strategicDecisions: state.statistics[player].strategicDecisions
+        strategicDecisions:
+            !forSearch && state.statistics[player].strategicDecisions
             ? Object.fromEntries(
                   Object.entries(state.statistics[player].strategicDecisions).map(
                       ([category, metrics]) => [category, metrics ? { ...metrics } : metrics],
@@ -138,7 +149,9 @@ export function cloneMatchState(state: MatchState): MatchState {
         placementProtectionCache: state.placementProtectionCache
             ? { ...state.placementProtectionCache }
             : undefined,
-        strategyWeights: state.strategyWeights
+        strategyWeights: forSearch
+            ? state.strategyWeights
+            : state.strategyWeights
             ? byPlayer((player) => ({ ...state.strategyWeights![player] }))
             : undefined,
         nextTurnDice: state.nextTurnDice ? { ...state.nextTurnDice } : undefined,
@@ -149,6 +162,7 @@ export function cloneMatchState(state: MatchState): MatchState {
             ? byPlayer((player) => state.actionRandom![player])
             : undefined,
         history: [],
+        decisionTraces: forSearch ? undefined : state.decisionTraces,
         statistics: byPlayer(cloneStats),
     };
 }

@@ -119,6 +119,11 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                 onChange={bind("recordDecisionTraces")}
             />
             <ToggleField
+                label="Simulation légère sans historique détaillé"
+                checked={values.lightweight}
+                onChange={bind("lightweight")}
+            />
+            <ToggleField
                 label="Activer les détails IA dans l’historique"
                 checked={values.debug}
                 onChange={bind("debug")}
@@ -130,6 +135,11 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
             />
             {values.expectiminimax && (
                 <div className="settings-grid">
+                    <ToggleField
+                        label="Recherche adaptative selon la criticité"
+                        checked={values.adaptiveSearchEnabled}
+                        onChange={bind("adaptiveSearchEnabled")}
+                    />
                     <NumberField
                         label="Profondeur de recherche (1–10 tours)"
                         min={1}
@@ -150,6 +160,27 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         max={100000}
                         value={values.expectiminimaxNodeBudget}
                         onChange={bind("expectiminimaxNodeBudget")}
+                    />
+                    <NumberField
+                        label="Budget temporel par décision (ms)"
+                        min={1}
+                        max={60000}
+                        value={values.strategicTimeBudgetMs}
+                        onChange={bind("strategicTimeBudgetMs")}
+                    />
+                    <NumberField
+                        label="Plafond adaptatif de nœuds"
+                        min={1}
+                        max={100000}
+                        value={values.maxAdaptiveNodeBudget}
+                        onChange={bind("maxAdaptiveNodeBudget")}
+                    />
+                    <NumberField
+                        label="Réserve critique par tour"
+                        min={0}
+                        max={100000}
+                        value={values.reservedCriticalNodes}
+                        onChange={bind("reservedCriticalNodes")}
                     />
                 </div>
             )}

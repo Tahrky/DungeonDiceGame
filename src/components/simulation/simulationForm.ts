@@ -15,10 +15,15 @@ export interface SimulationFormValues {
     readonly maxTurns: string;
     readonly debug: boolean;
     readonly recordDecisionTraces: boolean;
+    readonly lightweight: boolean;
     readonly expectiminimax: boolean;
     readonly expectiminimaxMaxDepth: string;
     readonly expectiminimaxBranchWidth: string;
     readonly expectiminimaxNodeBudget: string;
+    readonly strategicTimeBudgetMs: string;
+    readonly adaptiveSearchEnabled: boolean;
+    readonly maxAdaptiveNodeBudget: string;
+    readonly reservedCriticalNodes: string;
     readonly simulationMode: "classic" | "engineTournament" | "engineProfileTournament";
     readonly engine1: BotEngineType;
     readonly engine2: BotEngineType;
@@ -43,10 +48,15 @@ export function createInitialFormValues(): SimulationFormValues {
         maxTurns: String(SIMULATION_DEFAULTS.maxTurns),
         debug: SIMULATION_DEFAULTS.debug,
         recordDecisionTraces: SIMULATION_DEFAULTS.recordDecisionTraces,
+        lightweight: SIMULATION_DEFAULTS.lightweight ?? false,
         expectiminimax: SIMULATION_DEFAULTS.expectiminimax,
         expectiminimaxMaxDepth: String(SIMULATION_DEFAULTS.expectiminimaxMaxDepth),
         expectiminimaxBranchWidth: String(SIMULATION_DEFAULTS.expectiminimaxBranchWidth),
         expectiminimaxNodeBudget: String(SIMULATION_DEFAULTS.expectiminimaxNodeBudget),
+        strategicTimeBudgetMs: String(SIMULATION_DEFAULTS.strategicTimeBudgetMs ?? 250),
+        adaptiveSearchEnabled: SIMULATION_DEFAULTS.adaptiveSearchEnabled ?? true,
+        maxAdaptiveNodeBudget: String(SIMULATION_DEFAULTS.maxAdaptiveNodeBudget ?? 1000),
+        reservedCriticalNodes: String(SIMULATION_DEFAULTS.reservedCriticalNodes ?? 500),
         simulationMode: SIMULATION_DEFAULTS.simulationMode,
         engine1: SIMULATION_DEFAULTS.engine1,
         engine2: SIMULATION_DEFAULTS.engine2,
@@ -76,10 +86,15 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
         maxTurns: String(options.maxTurns),
         debug: options.debug ?? false,
         recordDecisionTraces: options.recordDecisionTraces ?? false,
+        lightweight: options.lightweight ?? false,
         expectiminimax: options.expectiminimax ?? true,
         expectiminimaxMaxDepth: String(options.expectiminimaxMaxDepth ?? 2),
         expectiminimaxBranchWidth: String(options.expectiminimaxBranchWidth ?? 5),
         expectiminimaxNodeBudget: String(options.expectiminimaxNodeBudget ?? 250),
+        strategicTimeBudgetMs: String(options.strategicTimeBudgetMs ?? 250),
+        adaptiveSearchEnabled: options.adaptiveSearchEnabled ?? true,
+        maxAdaptiveNodeBudget: String(options.maxAdaptiveNodeBudget ?? 1000),
+        reservedCriticalNodes: String(options.reservedCriticalNodes ?? 500),
         simulationMode: options.engineTournament
             ? (options.tournamentProfiles ? "engineProfileTournament" : "engineTournament")
             : "classic",
@@ -107,6 +122,9 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
     const expectiminimaxMaxDepth = Number(values.expectiminimaxMaxDepth);
     const expectiminimaxBranchWidth = Number(values.expectiminimaxBranchWidth);
     const expectiminimaxNodeBudget = Number(values.expectiminimaxNodeBudget);
+    const strategicTimeBudgetMs = Number(values.strategicTimeBudgetMs);
+    const maxAdaptiveNodeBudget = Number(values.maxAdaptiveNodeBudget);
+    const reservedCriticalNodes = Number(values.reservedCriticalNodes);
     if (!isIntegerInRange(expectiminimaxMaxDepth, 1, 10)) {
         return { error: "La profondeur doit être comprise entre 1 et 10 tours." };
     }
@@ -115,6 +133,15 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
     }
     if (!isIntegerInRange(expectiminimaxNodeBudget, 1, 100000)) {
         return { error: "Le budget doit être compris entre 1 et 100 000 nœuds." };
+    }
+    if (!isIntegerInRange(strategicTimeBudgetMs, 1, 60_000)) {
+        return { error: "Le budget temporel doit être compris entre 1 et 60 000 ms." };
+    }
+    if (!isIntegerInRange(maxAdaptiveNodeBudget, 1, 100000)) {
+        return { error: "Le plafond adaptatif doit être compris entre 1 et 100 000 nœuds." };
+    }
+    if (!isIntegerInRange(reservedCriticalNodes, 0, 100000)) {
+        return { error: "La réserve critique doit être comprise entre 0 et 100 000 nœuds." };
     }
 
     const profilePairs =
@@ -141,10 +168,15 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
             engine2: values.engine2,
             debug: values.debug,
             recordDecisionTraces: values.recordDecisionTraces,
+            lightweight: values.lightweight,
             expectiminimax: values.expectiminimax,
             expectiminimaxMaxDepth,
             expectiminimaxBranchWidth,
             expectiminimaxNodeBudget,
+            strategicTimeBudgetMs,
+            adaptiveSearchEnabled: values.adaptiveSearchEnabled,
+            maxAdaptiveNodeBudget,
+            reservedCriticalNodes,
         },
     };
 }

@@ -66,10 +66,15 @@ export const SIMULATION_DEFAULTS = {
     maxTurns: 40,
     debug: false,
     recordDecisionTraces: true,
+    lightweight: false,
     expectiminimax: true,
     expectiminimaxMaxDepth: 10,
     expectiminimaxBranchWidth: 5,
     expectiminimaxNodeBudget: 500,
+    strategicTimeBudgetMs: 250,
+    adaptiveSearchEnabled: true,
+    maxAdaptiveNodeBudget: 1000,
+    reservedCriticalNodes: 500,
     simulationMode: "classic",
     engine1: "heuristic",
     engine2: "heuristic",
@@ -83,10 +88,15 @@ export const SIMULATION_DEFAULTS = {
     maxTurns: number;
     debug: boolean;
     recordDecisionTraces: boolean;
+    lightweight: boolean;
     expectiminimax: boolean;
     expectiminimaxMaxDepth: number;
     expectiminimaxBranchWidth: number;
     expectiminimaxNodeBudget: number;
+    strategicTimeBudgetMs: number;
+    adaptiveSearchEnabled: boolean;
+    maxAdaptiveNodeBudget: number;
+    reservedCriticalNodes: number;
     simulationMode: "classic" | "engineTournament" | "engineProfileTournament";
     engine1: "heuristic" | "minimax" | "hybrid";
     engine2: "heuristic" | "minimax" | "hybrid";

@@ -13,6 +13,13 @@ export interface BotDecisionOptions {
     expectiminimaxMaxDepth?: number;
     expectiminimaxBranchWidth?: number;
     expectiminimaxNodeBudget?: number;
+    strategicTimeBudgetMs?: number;
+    adaptiveSearchEnabled?: boolean;
+    adaptiveDepthEnabled?: boolean;
+    adaptiveWidthEnabled?: boolean;
+    adaptiveBudgetEnabled?: boolean;
+    maxAdaptiveNodeBudget?: number;
+    reservedCriticalNodes?: number;
     engine1?: BotEngineType;
     engine2?: BotEngineType;
 }
@@ -27,6 +34,13 @@ const OPTION_KEYS = new Set([
     "expectiminimaxMaxDepth",
     "expectiminimaxBranchWidth",
     "expectiminimaxNodeBudget",
+    "strategicTimeBudgetMs",
+    "adaptiveSearchEnabled",
+    "adaptiveDepthEnabled",
+    "adaptiveWidthEnabled",
+    "adaptiveBudgetEnabled",
+    "maxAdaptiveNodeBudget",
+    "reservedCriticalNodes",
     "engine1",
     "engine2",
 ]);
@@ -44,9 +58,17 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         if (
             key === "expectiminimaxMaxDepth" ||
             key === "expectiminimaxBranchWidth" ||
-            key === "expectiminimaxNodeBudget"
+            key === "expectiminimaxNodeBudget" ||
+            key === "strategicTimeBudgetMs"
+            || key === "maxAdaptiveNodeBudget"
+            || key === "reservedCriticalNodes"
         ) {
-            if (!Number.isInteger(option) || (option as number) < 1) return null;
+            if (
+                !Number.isInteger(option) ||
+                (option as number) < (key === "reservedCriticalNodes" ? 0 : 1)
+            ) {
+                return null;
+            }
         } else if (typeof option !== "boolean") {
             return null;
         }
@@ -79,6 +101,27 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.expectiminimaxNodeBudget === undefined
             ? {}
             : { expectiminimaxNodeBudget: value.expectiminimaxNodeBudget as number }),
+        ...(value.strategicTimeBudgetMs === undefined
+            ? {}
+            : { strategicTimeBudgetMs: value.strategicTimeBudgetMs as number }),
+        ...(value.adaptiveSearchEnabled === undefined
+            ? {}
+            : { adaptiveSearchEnabled: value.adaptiveSearchEnabled === true }),
+        ...(value.adaptiveDepthEnabled === undefined
+            ? {}
+            : { adaptiveDepthEnabled: value.adaptiveDepthEnabled === true }),
+        ...(value.adaptiveWidthEnabled === undefined
+            ? {}
+            : { adaptiveWidthEnabled: value.adaptiveWidthEnabled === true }),
+        ...(value.adaptiveBudgetEnabled === undefined
+            ? {}
+            : { adaptiveBudgetEnabled: value.adaptiveBudgetEnabled === true }),
+        ...(value.maxAdaptiveNodeBudget === undefined
+            ? {}
+            : { maxAdaptiveNodeBudget: value.maxAdaptiveNodeBudget as number }),
+        ...(value.reservedCriticalNodes === undefined
+            ? {}
+            : { reservedCriticalNodes: value.reservedCriticalNodes as number }),
         ...(value.engine1 === undefined ? {} : { engine1: value.engine1 as BotEngineType }),
         ...(value.engine2 === undefined ? {} : { engine2: value.engine2 as BotEngineType }),
     };
@@ -107,5 +150,12 @@ export function createBotDecisionSettings(
             branchWidth: options.expectiminimaxBranchWidth ?? 5,
             nodeBudget: options.expectiminimaxNodeBudget ?? 250,
         },
+        strategicTimeBudgetMs: options.strategicTimeBudgetMs,
+        adaptiveSearchEnabled: options.adaptiveSearchEnabled ?? true,
+        adaptiveDepthEnabled: options.adaptiveDepthEnabled ?? true,
+        adaptiveWidthEnabled: options.adaptiveWidthEnabled ?? true,
+        adaptiveBudgetEnabled: options.adaptiveBudgetEnabled ?? true,
+        maxAdaptiveNodeBudget: options.maxAdaptiveNodeBudget,
+        reservedCriticalNodes: options.reservedCriticalNodes,
     };
 }
