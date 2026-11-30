@@ -9,6 +9,7 @@ import {
     STRATEGIC_SYMBOLS,
     applyStrategicAction,
     evaluateActionPotential,
+    getActionDiversityCategory,
     getDiceOutcomes,
     orderedCandidates,
     preselectCandidates,
@@ -22,11 +23,13 @@ import { allocateAdaptiveSearch } from "./adaptiveSearch";
 import { assessStrategicCriticality, type StrategicCriticality } from "./strategicCriticality";
 import { recordDecision, recordMetrics } from "./strategicDecisionTrace";
 import { budgetExhausted, type SearchBudget } from "./strategicSearchBudget";
+import { DEFAULT_CANDIDATE_DIVERSIFICATION } from "./strategicTypes";
 import {
     actionFingerprint,
     createSearchOptimizationCounters,
     createSearchOptimizationMemory,
     isTacticalCandidate,
+    historyCategory,
     orderSearchCandidates,
     rememberCutoff,
     resolveSearchOptimizations,
@@ -72,7 +75,14 @@ function searchTurnTransition(
     const remainingAfterTransition =
         nextPlayer === rootPlayer ? Math.max(0, turnsRemaining - 1) : turnsRemaining;
     if (remainingAfterTransition <= 0) {
-        return evaluateActionPotential(start, context.board, rootPlayer, context.performance);
+        return searchQuiescence(
+            { ...context, state: start },
+            rootPlayer,
+            budget.quiescenceMaxDepth,
+            alpha,
+            beta,
+            budget,
+        );
     }
     const outcomes = getDiceOutcomes(start, context.configuration, nextPlayer);
     budget.chanceNodes++;
@@ -124,7 +134,7 @@ function searchTurnTransition(
         ? evaluateActionPotential(context.state, context.board, rootPlayer, context.performance)
         : expected / probabilityTotal;
 }
-function searchQuiescence(
+export function searchQuiescence(
     context: StrategicDecisionContext,
     player: PlayerId,
     depth: number,
@@ -132,14 +142,21 @@ function searchQuiescence(
     beta: number,
     budget: SearchBudget,
 ): number {
+    if (context.state.winner !== null) {
+        budget.quiescenceLeavesExamined++;
+        budget.leafNodes++;
+        return context.state.winner === player ? DECISIVE_SCORE : -DECISIVE_SCORE;
+    }
     if (
         depth <= 0 ||
         !budget.quiescenceEnabled ||
         budget.quiescenceNodes >= budget.quiescenceNodeLimit ||
         budgetExhausted(budget)
     ) {
+        budget.quiescenceLeavesExamined++;
         return evaluateActionPotential(context.state, context.board, player, context.performance);
     }
+    budget.quiescenceLeavesExamined++;
     const quick = preselectCandidates(
         context,
         context.state.currentPlayer,
@@ -158,12 +175,20 @@ function searchQuiescence(
     if (tactical.length === 0) {
         return evaluateActionPotential(context.state, context.board, player, context.performance);
     }
+    budget.quiescenceLeavesEligible++;
+    budget.quiescenceSearchesTriggered++;
+    const interruptedBefore = budget.quiescenceSearchesInterrupted;
+    value = evaluateActionPotential(context.state, context.board, player, context.performance);
+    if (maximizing) alpha = Math.max(alpha, value);
+    else beta = Math.min(beta, value);
     const candidates = scorePreselectedCandidates(context, tactical, Math.min(3, tactical.length));
     for (const candidate of candidates) {
         if (budgetExhausted(budget) || budget.quiescenceNodes >= budget.quiescenceNodeLimit) {
             budget.interrupted = true;
+            budget.quiescenceSearchesInterrupted++;
             break;
         }
+        budget.nodes++;
         budget.quiescenceNodes++;
         const next = applyStrategicAction(context, context.state, candidate.action);
         if (!next) continue;
@@ -186,6 +211,9 @@ function searchQuiescence(
             budget.pruned++;
             break;
         }
+    }
+    if (interruptedBefore === budget.quiescenceSearchesInterrupted) {
+        budget.quiescenceSearchesCompleted++;
     }
     return value === Number.NEGATIVE_INFINITY || value === Number.POSITIVE_INFINITY
         ? evaluateActionPotential(context.state, context.board, player, context.performance)
@@ -211,21 +239,45 @@ function searchTurn(
     if (budgetExhausted(budget))
         return evaluateActionPotential(context.state, context.board, player, context.performance);
     budget.depth = Math.max(budget.depth, turnsRemaining);
+    const hashingStartedAt = globalThis.performance.now();
     const cacheKey = createSearchCacheKey(
         context.state,
         player,
         turnsRemaining * 1000 + actionsRemaining,
     );
+    if (context.performance) {
+        context.performance.hashingTimeMs =
+            (context.performance.hashingTimeMs ?? 0) +
+            globalThis.performance.now() -
+            hashingStartedAt;
+    }
     const originalAlpha = alpha;
     const originalBeta = beta;
+    const lookupStartedAt = globalThis.performance.now();
     const cached = budget.optimizations.transpositionTable ? budget.cache.get(cacheKey) : undefined;
+    if (context.performance) {
+        context.performance.transpositionLookupTimeMs =
+            (context.performance.transpositionLookupTimeMs ?? 0) +
+            globalThis.performance.now() -
+            lookupStartedAt;
+    }
     if (cached !== undefined && cached.depth >= turnsRemaining * 1000 + actionsRemaining) {
         budget.transpositions++;
-        if (cached.bound === "exact") return cached.value;
+        if (cached.bound === "exact") {
+            budget.transpositionExactHits++;
+            return cached.value;
+        }
+        budget.transpositionBoundHits++;
         if (cached.bound === "lower") alpha = Math.max(alpha, cached.value);
         if (cached.bound === "upper") beta = Math.min(beta, cached.value);
-        if (beta <= alpha) return cached.value;
-        if (cached.bestAction) budget.memory.principalVariation.set(cacheKey, cached.bestAction);
+        if (beta <= alpha) {
+            budget.transpositionCutoffs++;
+            return cached.value;
+        }
+        if (cached.bestAction) {
+            budget.transpositionMovesUsed++;
+            budget.memory.principalVariation.set(cacheKey, cached.bestAction);
+        }
     } else if (budget.optimizations.transpositionTable) {
         budget.transpositionMisses++;
     }
@@ -263,26 +315,36 @@ function searchTurn(
         const next = applyStrategicAction(context, context.state, candidate.action);
         if (!next) continue;
         if (budget.optimizations.equivalentActions) {
+            const duplicateHashStartedAt = globalThis.performance.now();
             const resultingStateKey = createSearchCacheKey(
                 next,
                 player,
                 turnsRemaining * 1000 + actionsRemaining - 1,
             );
+            if (context.performance) {
+                context.performance.hashingTimeMs =
+                    (context.performance.hashingTimeMs ?? 0) +
+                    globalThis.performance.now() -
+                    duplicateHashStartedAt;
+            }
             if (equivalentStates.has(resultingStateKey)) {
                 budget.optimizationCounters.equivalentActionsRemoved++;
                 continue;
             }
             equivalentStates.add(resultingStateKey);
         }
-        const canReduce =
+        const reductionEligible =
             budget.optimizations.lateMoveReduction &&
-            turnsRemaining > 1 &&
+            turnsRemaining >= 1 &&
             actionsRemaining > 1 &&
             candidateIndex >= 1 &&
             !isTacticalCandidate(candidate) &&
             actionFingerprint(candidate.action) !== memoryPrincipalVariation(budget, nodeKey);
+        if (reductionEligible) budget.optimizationCounters.lateMoveEligible++;
+        const canReduce = reductionEligible;
         let evaluated: number;
         if (canReduce) {
+            const reductionStartedAt = globalThis.performance.now();
             budget.optimizationCounters.lateMoveReductions++;
             evaluated = searchTurn(
                 { ...context, state: next },
@@ -295,6 +357,7 @@ function searchTurn(
             );
             const verificationRequired = maximizing ? evaluated > alpha : evaluated < beta;
             if (verificationRequired) {
+                const reducedValue = evaluated;
                 budget.optimizationCounters.lateMoveVerifications++;
                 evaluated = searchTurn(
                     { ...context, state: next },
@@ -308,6 +371,15 @@ function searchTurn(
                 if (evaluated === value || (maximizing ? evaluated > value : evaluated < value)) {
                     budget.optimizationCounters.lateMoveVerificationSuccesses++;
                 }
+                if (Math.abs(evaluated - reducedValue) > 1e-9) {
+                    budget.optimizationCounters.lateMoveVerificationChanges++;
+                }
+            }
+            if (context.performance) {
+                context.performance.lateMoveTimeMs =
+                    (context.performance.lateMoveTimeMs ?? 0) +
+                    globalThis.performance.now() -
+                    reductionStartedAt;
             }
         } else {
             evaluated = searchTurn(
@@ -335,6 +407,13 @@ function searchTurn(
         }
         if (beta <= alpha) {
             budget.pruned++;
+            const fingerprint = actionFingerprint(candidate.action);
+            if (budget.memory.killers.get(turnsRemaining)?.includes(fingerprint)) {
+                budget.optimizationCounters.killerMoveCutoffs++;
+            }
+            if ((budget.memory.history.get(historyCategory(candidate.action)) ?? 0) > 0) {
+                budget.optimizationCounters.historyMoveCutoffs++;
+            }
             rememberCutoff(candidate, turnsRemaining, budget.memory, budget.optimizations);
             break;
         }
@@ -411,17 +490,13 @@ export function chooseStrategicAction(
         branchWidth: 5,
         nodeBudget: 250,
     };
-    const searchOptimizations = resolveSearchOptimizations(
-        context.state.searchOptimizations,
-    );
+    const searchOptimizations = resolveSearchOptimizations(context.state.searchOptimizations);
     const counters: StrategicPerformanceCounters = {
         candidateGenerated: 0,
         candidateScored: 0,
         statesCloned: 0,
         evaluations: 0,
-        ...(searchOptimizations.evaluationCache
-            ? { evaluationCache: new Map() }
-            : {}),
+        ...(searchOptimizations.evaluationCache ? { evaluationCache: new Map() } : {}),
     };
     const budget: SearchBudget = {
         nodeLimit: nominalConfig.nodeBudget,
@@ -447,17 +522,33 @@ export function chooseStrategicAction(
         memory: createSearchOptimizationMemory(),
         optimizationCounters: createSearchOptimizationCounters(),
         transpositionMisses: 0,
+        transpositionExactHits: 0,
+        transpositionBoundHits: 0,
+        transpositionCutoffs: 0,
+        transpositionMovesUsed: 0,
         maxNodes: 0,
         minNodes: 0,
         chanceNodes: 0,
         chanceOutcomes: 0,
         leafNodes: 0,
         workUnits: 0,
+        quiescenceLeavesExamined: 0,
+        quiescenceLeavesEligible: 0,
+        quiescenceSearchesTriggered: 0,
+        quiescenceSearchesCompleted: 0,
+        quiescenceSearchesInterrupted: 0,
     };
     const decisionContext: StrategicDecisionContext = {
         ...context,
         performance: counters,
-        diversifyCandidates: engine !== "minimax",
+        diversifyCandidates: searchOptimizations.candidateDiversification || engine !== "minimax",
+        diversificationOptions: {
+            ...DEFAULT_CANDIDATE_DIVERSIFICATION,
+            ...context.state.candidateDiversification,
+            enabled:
+                (searchOptimizations.candidateDiversification || engine !== "minimax") &&
+                context.state.candidateDiversification?.enabled !== false,
+        },
         shouldStop: () => budgetExhausted(budget),
     };
     let criticality: StrategicCriticality | undefined;
@@ -500,6 +591,22 @@ export function chooseStrategicAction(
         );
     }
     if (candidates.length === 0) return null;
+    counters.candidateCategories = Object.fromEntries(
+        candidates.map((candidate) => [
+            getActionDiversityCategory(candidate.action, decisionContext, player),
+            0,
+        ]),
+    );
+    for (const candidate of candidates) {
+        const category = getActionDiversityCategory(candidate.action, decisionContext, player);
+        counters.candidateCategories[category] = (counters.candidateCategories[category] ?? 0) + 1;
+    }
+    const categoryStats = context.state.statistics[player];
+    categoryStats.candidateCategoryCounts ??= {};
+    for (const [category, count] of Object.entries(counters.candidateCategories)) {
+        categoryStats.candidateCategoryCounts[category] =
+            (categoryStats.candidateCategoryCounts[category] ?? 0) + count;
+    }
 
     let selected: ScoredAction | null = candidates[0] ?? null;
     let maxDepth = 0;
@@ -614,16 +721,29 @@ export function chooseStrategicAction(
     stats.maxSearchDepthReached = Math.max(stats.maxSearchDepthReached, maxDepth);
     stats.transpositionsUsed += budget.transpositions;
     stats.transpositionMisses += budget.transpositionMisses;
+    stats.transpositionExactHits += budget.transpositionExactHits;
+    stats.transpositionBoundHits += budget.transpositionBoundHits;
+    stats.transpositionCutoffs += budget.transpositionCutoffs;
+    stats.transpositionMovesUsed += budget.transpositionMovesUsed;
     stats.alphaBetaCutoffs += budget.pruned;
     stats.lateMoveReductions += budget.optimizationCounters.lateMoveReductions;
+    stats.lateMoveEligible += budget.optimizationCounters.lateMoveEligible;
     stats.lateMoveVerifications += budget.optimizationCounters.lateMoveVerifications;
     stats.lateMoveVerificationSuccesses +=
         budget.optimizationCounters.lateMoveVerificationSuccesses;
+    stats.lateMoveVerificationChanges += budget.optimizationCounters.lateMoveVerificationChanges;
     stats.equivalentActionsRemoved += budget.optimizationCounters.equivalentActionsRemoved;
     stats.killerMovesUsed += budget.optimizationCounters.killerMovesUsed;
+    stats.killerMoveCutoffs += budget.optimizationCounters.killerMoveCutoffs;
     stats.historyMovesUsed += budget.optimizationCounters.historyMovesUsed;
+    stats.historyMoveCutoffs += budget.optimizationCounters.historyMoveCutoffs;
     stats.principalVariationMovesUsed += budget.optimizationCounters.principalVariationMovesUsed;
     stats.quiescenceNodes += budget.quiescenceNodes;
+    stats.quiescenceLeavesExamined += budget.quiescenceLeavesExamined;
+    stats.quiescenceLeavesEligible += budget.quiescenceLeavesEligible;
+    stats.quiescenceSearchesTriggered += budget.quiescenceSearchesTriggered;
+    stats.quiescenceSearchesCompleted += budget.quiescenceSearchesCompleted;
+    stats.quiescenceSearchesInterrupted += budget.quiescenceSearchesInterrupted;
     stats.maxNodes += budget.maxNodes;
     stats.minNodes += budget.minNodes;
     stats.chanceNodes += budget.chanceNodes;
@@ -649,6 +769,12 @@ export function chooseStrategicAction(
     stats.searchWorkUnits += budget.workUnits;
     stats.evaluationCacheHits += counters.evaluationCacheHits ?? 0;
     stats.evaluationCacheMisses += counters.evaluationCacheMisses ?? 0;
+    if (context.state.debug) {
+        stats.hashingTimeMs += counters.hashingTimeMs ?? 0;
+        stats.transpositionLookupTimeMs += counters.transpositionLookupTimeMs ?? 0;
+        stats.diversificationTimeMs += counters.diversificationTimeMs ?? 0;
+        stats.lateMoveTimeMs += counters.lateMoveTimeMs ?? 0;
+    }
     if (engine !== "heuristic") {
         context.state.adaptiveBudgetSpentThisTurn =
             (context.state.adaptiveBudgetSpentThisTurn ?? 0) +

@@ -48,7 +48,7 @@ Options :
   --minimax-nodes <n>  Budget de nœuds Expectiminimax
   --hybrid-depth <n>   Profondeur du moteur hybride
   --fixed-search       Désactive l’allocation adaptative
-  --search-mode <mode> reference, ordering, transposition, ordering-transposition, all ou all-quiescence
+  --search-mode <mode> phase1, diversification, diversification-quiescence, diversification-lmr ou all
   --max-adaptive-nodes <n> Plafond du budget adaptatif
   --critical-reserve <n> Réserve critique disponible par tour
   --no-quiescence      Désactive la recherche de stabilisation tactique

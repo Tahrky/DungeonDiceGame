@@ -33,11 +33,13 @@ import { createMovementOptions } from "./movementOptions";
 import { executeMovement } from "./movement";
 import { findSummonPlacementChoices } from "./summonPlacement";
 import type {
+    CandidateDiversificationOptions,
     ScoredAction,
     StrategicBotAction,
     StrategicDecisionContext,
     StrategicPerformanceCounters,
 } from "./strategicTypes";
+import { DEFAULT_CANDIDATE_DIVERSIFICATION } from "./strategicTypes";
 import { createSearchCacheKey } from "./combat/searchState";
 export { getDiceOutcomes } from "./strategicDice";
 export type {
@@ -499,29 +501,110 @@ function selectDiverseCandidates(
             (first, second) =>
                 second.score - first.score || first.action.type.localeCompare(second.action.type),
         );
-    if (ranked.length <= width) return ranked.map(({ action }) => action);
-    if (!diversify) return ranked.slice(0, width).map(({ action }) => action);
-
-    const selected: StrategicBotAction[] = [];
-    const decisive = ranked.filter(
-        ({ action, score }) =>
-            (action.type === "attack" &&
-                action.choice.features.baseDamage > 0 &&
-                action.choice.features.baseDamage >= context.state.health[player === 1 ? 2 : 1]) ||
-            score >= 100_000,
+    return selectDiverseRanked(ranked, context, player, width, diversify).map(
+        ({ action }) => action,
     );
-    selected.push(...decisive.slice(0, 2).map(({ action }) => action));
-    for (const type of ["convert", "summon", "move", "attack"] as const) {
+}
+
+export function getActionDiversityCategory(
+    action: StrategicBotAction,
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): CandidateDiversificationOptions["categoryPriority"][number] {
+    if (action.type === "attack") {
+        const { features } = action.choice;
+        return features.baseDamage > 0 || features.kills > 0 || features.statusDamage > 0
+            ? "tactical"
+            : "attack";
+    }
+    if (action.type === "move") {
+        const before = context.state.monsters.find(({ id }) => id === action.monsterId);
+        const ownBase = getStartingPositions(context.board)[player];
+        return before &&
+            getGridDistance(action.movement.position, ownBase) <
+                getGridDistance(before.position, ownBase)
+            ? "defense"
+            : "movement";
+    }
+    return action.type === "summon" ? "summon" : "convert";
+}
+
+function isProtectedAction(
+    candidate: ScoredAction,
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): boolean {
+    if (candidate.action.type !== "attack") return false;
+    const opponent = player === 1 ? 2 : 1;
+    const { features } = candidate.action.choice;
+    return (
+        (features.baseDamage > 0 && features.baseDamage >= context.state.health[opponent]) ||
+        features.kills > 0
+    );
+}
+
+export function selectDiverseRanked(
+    ranked: readonly ScoredAction[],
+    context: StrategicDecisionContext,
+    player: PlayerId,
+    width: number,
+    diversify: boolean,
+): ScoredAction[] {
+    if (ranked.length <= width) return [...ranked];
+    if (!diversify) return ranked.slice(0, width);
+    const options = context.diversificationOptions ?? DEFAULT_CANDIDATE_DIVERSIFICATION;
+    if (!options.enabled) return ranked.slice(0, width);
+
+    const selected: ScoredAction[] = [];
+    const categoryCounts = new Map<string, number>();
+    const add = (candidate: ScoredAction): boolean => {
+        if (selected.includes(candidate) || selected.length >= width) return false;
+        const category = getActionDiversityCategory(candidate.action, context, player);
+        const count = categoryCounts.get(category) ?? 0;
+        if (count >= options.maxCandidatesPerCategory) return false;
+        selected.push(candidate);
+        categoryCounts.set(category, count + 1);
+        return true;
+    };
+
+    if (options.protectTacticalActions) {
+        for (const candidate of ranked.filter((item) => isProtectedAction(item, context, player))) {
+            add(candidate);
+        }
+    }
+
+    const categoriesInPosition = new Set(
+        ranked.map(({ action }) => getActionDiversityCategory(action, context, player)),
+    );
+    const targetCategories = Math.min(
+        width,
+        categoriesInPosition.size,
+        Math.max(options.minCategories, 1),
+    );
+    for (const category of options.categoryPriority) {
+        if (selected.length >= width || categoryCounts.size >= targetCategories) break;
+        if (!categoriesInPosition.has(category)) continue;
         const best = ranked.find(
-            ({ action }) => action.type === type && !selected.includes(action),
+            (candidate) =>
+                getActionDiversityCategory(candidate.action, context, player) === category &&
+                !selected.includes(candidate),
         );
-        if (best) selected.push(best.action);
+        if (best) add(best);
     }
-    for (const { action } of ranked) {
+    while (categoryCounts.size < targetCategories && selected.length < width) {
+        const missing = ranked.find(
+            (candidate) =>
+                !selected.includes(candidate) &&
+                !categoryCounts.has(getActionDiversityCategory(candidate.action, context, player)),
+        );
+        if (!missing) break;
+        add(missing);
+    }
+    for (const candidate of ranked) {
         if (selected.length >= width) break;
-        if (!selected.includes(action)) selected.push(action);
+        add(candidate);
     }
-    return selected.slice(0, width);
+    return selected;
 }
 
 export function orderedCandidates(
@@ -541,6 +624,7 @@ export function preselectCandidates(
     const generated = generateActions(context, player);
     if (context.performance) context.performance.candidateGenerated += generated.length;
     const deepWidth = Math.min(width, 16);
+    const diversificationStartedAt = context.performance ? globalThis.performance.now() : 0;
     const selected = selectDiverseCandidates(
         generated,
         context,
@@ -548,6 +632,12 @@ export function preselectCandidates(
         deepWidth,
         context.diversifyCandidates !== false,
     );
+    if (context.performance) {
+        context.performance.diversificationTimeMs =
+            (context.performance.diversificationTimeMs ?? 0) +
+            globalThis.performance.now() -
+            diversificationStartedAt;
+    }
     const candidates = selected.map((action) => ({
         action,
         score: preScoreAction(context, player, action),
@@ -578,10 +668,23 @@ export function scorePreselectedCandidates(
         const candidate = scoreAction(context, player, action);
         if (candidate) scored.push(candidate);
     }
-    return scored
-        .sort(
-            (first, second) =>
-                second.score - first.score || first.action.type.localeCompare(second.action.type),
-        )
-        .slice(0, deepWidth);
+    const ranked = scored.sort(
+        (first, second) =>
+            second.score - first.score || first.action.type.localeCompare(second.action.type),
+    );
+    const diversificationStartedAt = context.performance ? globalThis.performance.now() : 0;
+    const selected = selectDiverseRanked(
+        ranked,
+        context,
+        context.state.currentPlayer,
+        deepWidth,
+        context.diversifyCandidates !== false,
+    );
+    if (context.performance) {
+        context.performance.diversificationTimeMs =
+            (context.performance.diversificationTimeMs ?? 0) +
+            globalThis.performance.now() -
+            diversificationStartedAt;
+    }
+    return selected;
 }

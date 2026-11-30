@@ -33,12 +33,21 @@ export interface SearchBudget {
     memory: SearchOptimizationMemory;
     optimizationCounters: SearchOptimizationCounters;
     transpositionMisses: number;
+    transpositionExactHits: number;
+    transpositionBoundHits: number;
+    transpositionCutoffs: number;
+    transpositionMovesUsed: number;
     maxNodes: number;
     minNodes: number;
     chanceNodes: number;
     chanceOutcomes: number;
     leafNodes: number;
     workUnits: number;
+    quiescenceLeavesExamined: number;
+    quiescenceLeavesEligible: number;
+    quiescenceSearchesTriggered: number;
+    quiescenceSearchesCompleted: number;
+    quiescenceSearchesInterrupted: number;
 }
 
 export function budgetExhausted(budget: SearchBudget): boolean {

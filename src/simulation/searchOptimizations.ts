@@ -9,6 +9,7 @@ export interface SearchOptimizationOptions {
     evaluationCache: boolean;
     lateMoveReduction: boolean;
     equivalentActions: boolean;
+    candidateDiversification: boolean;
 }
 
 export const DEFAULT_SEARCH_OPTIMIZATIONS: Readonly<SearchOptimizationOptions> = {
@@ -20,21 +21,34 @@ export const DEFAULT_SEARCH_OPTIMIZATIONS: Readonly<SearchOptimizationOptions> =
     evaluationCache: true,
     lateMoveReduction: true,
     equivalentActions: true,
+    candidateDiversification: false,
 };
 
 export type SearchOptimizationMode =
     | "reference"
+    | "phase1"
     | "ordering"
     | "transposition"
     | "ordering-transposition"
+    | "diversification"
+    | "diversification-quiescence"
+    | "diversification-lmr"
+    | "diversification-killer-history"
+    | "diversification-all"
     | "all"
     | "all-quiescence";
 
 export const SEARCH_OPTIMIZATION_MODES: readonly SearchOptimizationMode[] = [
     "reference",
+    "phase1",
     "ordering",
     "transposition",
     "ordering-transposition",
+    "diversification",
+    "diversification-quiescence",
+    "diversification-lmr",
+    "diversification-killer-history",
+    "diversification-all",
     "all",
     "all-quiescence",
 ];
@@ -49,6 +63,7 @@ export function getSearchOptimizationMode(mode: SearchOptimizationMode): SearchO
         evaluationCache: false,
         lateMoveReduction: false,
         equivalentActions: false,
+        candidateDiversification: false,
     };
     switch (mode) {
         case "ordering":
@@ -65,6 +80,33 @@ export function getSearchOptimizationMode(mode: SearchOptimizationMode): SearchO
         case "all":
         case "all-quiescence":
             return { ...DEFAULT_SEARCH_OPTIMIZATIONS };
+        case "phase1":
+            return { ...DEFAULT_SEARCH_OPTIMIZATIONS, candidateDiversification: false };
+        case "diversification":
+            return {
+                ...disabled,
+                moveOrdering: true,
+                principalVariation: true,
+                transpositionTable: true,
+                evaluationCache: true,
+                equivalentActions: true,
+                candidateDiversification: true,
+            };
+        case "diversification-quiescence":
+            return getSearchOptimizationMode("diversification");
+        case "diversification-lmr":
+            return {
+                ...getSearchOptimizationMode("diversification"),
+                lateMoveReduction: true,
+            };
+        case "diversification-killer-history":
+            return {
+                ...getSearchOptimizationMode("diversification"),
+                killerMoves: true,
+                historyHeuristic: true,
+            };
+        case "diversification-all":
+            return { ...DEFAULT_SEARCH_OPTIMIZATIONS, candidateDiversification: true };
         case "reference":
             return disabled;
     }
@@ -78,10 +120,14 @@ export interface SearchOptimizationMemory {
 
 export interface SearchOptimizationCounters {
     killerMovesUsed: number;
+    killerMoveCutoffs: number;
     historyMovesUsed: number;
+    historyMoveCutoffs: number;
     lateMoveReductions: number;
+    lateMoveEligible: number;
     lateMoveVerifications: number;
     lateMoveVerificationSuccesses: number;
+    lateMoveVerificationChanges: number;
     equivalentActionsRemoved: number;
     principalVariationMovesUsed: number;
 }
@@ -97,10 +143,14 @@ export function createSearchOptimizationMemory(): SearchOptimizationMemory {
 export function createSearchOptimizationCounters(): SearchOptimizationCounters {
     return {
         killerMovesUsed: 0,
+        killerMoveCutoffs: 0,
         historyMovesUsed: 0,
+        historyMoveCutoffs: 0,
         lateMoveReductions: 0,
+        lateMoveEligible: 0,
         lateMoveVerifications: 0,
         lateMoveVerificationSuccesses: 0,
+        lateMoveVerificationChanges: 0,
         equivalentActionsRemoved: 0,
         principalVariationMovesUsed: 0,
     };

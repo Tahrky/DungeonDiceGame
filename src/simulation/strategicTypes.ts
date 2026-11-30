@@ -6,6 +6,24 @@ import type { MatchState } from "./matchState";
 
 export type StrategicBotAction = Exclude<BotAction, { type: "roll" | "endTurn" }>;
 
+export interface CandidateDiversificationOptions {
+    enabled: boolean;
+    minCategories: number;
+    maxCandidatesPerCategory: number;
+    protectTacticalActions: boolean;
+    categoryPriority: readonly (
+        "defense" | "tactical" | "attack" | "movement" | "summon" | "convert"
+    )[];
+}
+
+export const DEFAULT_CANDIDATE_DIVERSIFICATION: Readonly<CandidateDiversificationOptions> = {
+    enabled: true,
+    minCategories: 2,
+    maxCandidatesPerCategory: 4,
+    protectTacticalActions: true,
+    categoryPriority: ["tactical", "defense", "attack", "summon", "movement", "convert"],
+};
+
 export interface StrategicDecisionContext {
     state: MatchState;
     configuration: GameConfiguration;
@@ -16,6 +34,7 @@ export interface StrategicDecisionContext {
     diversifyCandidates?: boolean;
     fastSearchCandidates?: boolean;
     searchBranchWidthLimit?: number;
+    diversificationOptions?: CandidateDiversificationOptions;
 }
 
 export interface StrategicPerformanceCounters {
@@ -33,6 +52,11 @@ export interface StrategicPerformanceCounters {
     evaluationCache?: Map<string, number>;
     evaluationCacheHits?: number;
     evaluationCacheMisses?: number;
+    candidateCategories?: Record<string, number>;
+    hashingTimeMs?: number;
+    transpositionLookupTimeMs?: number;
+    diversificationTimeMs?: number;
+    lateMoveTimeMs?: number;
 }
 
 export interface ScoredAction {

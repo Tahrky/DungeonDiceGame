@@ -1,5 +1,6 @@
 import { isPlainRecord } from "../utils/guards";
 import type { GameConfiguration } from "./gameConfiguration";
+import type { CandidateDiversificationOptions } from "../simulation/strategicTypes";
 import {
     getSearchOptimizationMode,
     SEARCH_OPTIMIZATION_MODES,
@@ -34,6 +35,7 @@ export interface BotDecisionOptions {
     engine2?: BotEngineType;
     searchOptimizations?: Partial<SearchOptimizationOptions>;
     searchOptimizationMode?: SearchOptimizationMode;
+    candidateDiversification?: Partial<CandidateDiversificationOptions>;
 }
 
 const OPTION_KEYS = new Set([
@@ -61,6 +63,7 @@ const OPTION_KEYS = new Set([
     "engine2",
     "searchOptimizations",
     "searchOptimizationMode",
+    "candidateDiversification",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -80,6 +83,7 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                 "evaluationCache",
                 "lateMoveReduction",
                 "equivalentActions",
+                "candidateDiversification",
             ]);
             if (
                 Object.entries(option).some(
@@ -93,6 +97,49 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         }
         if (key === "searchOptimizationMode") {
             if (!SEARCH_OPTIMIZATION_MODES.includes(option as SearchOptimizationMode)) return null;
+            continue;
+        }
+        if (key === "candidateDiversification") {
+            if (!isPlainRecord(option)) return null;
+            const validKeys = new Set([
+                "enabled",
+                "minCategories",
+                "maxCandidatesPerCategory",
+                "protectTacticalActions",
+                "categoryPriority",
+            ]);
+            for (const [name, setting] of Object.entries(option)) {
+                if (!validKeys.has(name)) return null;
+                if (
+                    (name === "minCategories" || name === "maxCandidatesPerCategory") &&
+                    (!Number.isInteger(setting) || (setting as number) < 1)
+                ) {
+                    return null;
+                }
+                if (
+                    (name === "enabled" || name === "protectTacticalActions") &&
+                    typeof setting !== "boolean"
+                ) {
+                    return null;
+                }
+                if (
+                    name === "categoryPriority" &&
+                    (!Array.isArray(setting) ||
+                        setting.some(
+                            (category) =>
+                                ![
+                                    "defense",
+                                    "tactical",
+                                    "attack",
+                                    "movement",
+                                    "summon",
+                                    "convert",
+                                ].includes(category),
+                        ))
+                ) {
+                    return null;
+                }
+            }
             continue;
         }
         if (key === "engine1" || key === "engine2") {
@@ -192,6 +239,12 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.searchOptimizationMode === undefined
             ? {}
             : { searchOptimizationMode: value.searchOptimizationMode as SearchOptimizationMode }),
+        ...(value.candidateDiversification === undefined
+            ? {}
+            : {
+                  candidateDiversification:
+                      value.candidateDiversification as Partial<CandidateDiversificationOptions>,
+              }),
     };
 }
 
@@ -227,9 +280,15 @@ export function createBotDecisionSettings(
         reservedCriticalNodes: options.reservedCriticalNodes,
         maxStrategicActionsPerTurn: options.maxStrategicActionsPerTurn ?? 24,
         quiescenceEnabled:
-            options.searchOptimizationMode === "all"
+            options.searchOptimizationMode === "all" ||
+            options.searchOptimizationMode === "phase1" ||
+            options.searchOptimizationMode === "diversification" ||
+            options.searchOptimizationMode === "diversification-lmr" ||
+            options.searchOptimizationMode === "diversification-killer-history" ||
+            options.searchOptimizationMode === "diversification-all"
                 ? false
-                : options.searchOptimizationMode === "all-quiescence"
+                : options.searchOptimizationMode === "all-quiescence" ||
+                    options.searchOptimizationMode === "diversification-quiescence"
                   ? true
                   : (options.quiescenceEnabled ?? true),
         quiescenceMaxDepth: options.quiescenceMaxDepth ?? 1,
@@ -237,5 +296,6 @@ export function createBotDecisionSettings(
         searchOptimizations: options.searchOptimizationMode
             ? getSearchOptimizationMode(options.searchOptimizationMode)
             : options.searchOptimizations,
+        candidateDiversification: options.candidateDiversification,
     };
 }

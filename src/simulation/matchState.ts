@@ -13,6 +13,7 @@ import type {
     TacticalDecisionTrace,
 } from "./types";
 import type { SearchOptimizationOptions } from "./searchOptimizations";
+import type { CandidateDiversificationOptions } from "./strategicTypes";
 
 export interface MatchState {
     turn: number;
@@ -44,6 +45,7 @@ export interface MatchState {
     quiescenceNodeBudget?: number;
     adaptiveBudgetSpentThisTurn?: number;
     searchOptimizations?: Partial<SearchOptimizationOptions>;
+    candidateDiversification?: Partial<CandidateDiversificationOptions>;
     nextTurnDice?: {
         count: number;
         removeInvocationDiceWhenNoMonsters: boolean;
@@ -109,15 +111,28 @@ export function createStats(): PlayerSimulationStats {
         searchBudgetReached: 0,
         transpositionsUsed: 0,
         transpositionMisses: 0,
+        transpositionExactHits: 0,
+        transpositionBoundHits: 0,
+        transpositionCutoffs: 0,
+        transpositionMovesUsed: 0,
         alphaBetaCutoffs: 0,
         lateMoveReductions: 0,
+        lateMoveEligible: 0,
         lateMoveVerifications: 0,
         lateMoveVerificationSuccesses: 0,
+        lateMoveVerificationChanges: 0,
         equivalentActionsRemoved: 0,
         killerMovesUsed: 0,
+        killerMoveCutoffs: 0,
         historyMovesUsed: 0,
+        historyMoveCutoffs: 0,
         principalVariationMovesUsed: 0,
         quiescenceNodes: 0,
+        quiescenceLeavesExamined: 0,
+        quiescenceLeavesEligible: 0,
+        quiescenceSearchesTriggered: 0,
+        quiescenceSearchesCompleted: 0,
+        quiescenceSearchesInterrupted: 0,
         maxNodes: 0,
         minNodes: 0,
         chanceNodes: 0,
@@ -129,6 +144,10 @@ export function createStats(): PlayerSimulationStats {
         averageBranchingFactor: 0,
         effectiveBranchingFactor: 0,
         searchWorkUnits: 0,
+        hashingTimeMs: 0,
+        transpositionLookupTimeMs: 0,
+        diversificationTimeMs: 0,
+        lateMoveTimeMs: 0,
         evaluationCacheHits: 0,
         evaluationCacheMisses: 0,
     };
@@ -155,6 +174,9 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
         summonedByMonster: { ...state.statistics[player].summonedByMonster },
         symbolsSpent: { ...state.statistics[player].symbolsSpent },
         actionsSkippedByReason: { ...state.statistics[player].actionsSkippedByReason },
+        candidateCategoryCounts: state.statistics[player].candidateCategoryCounts
+            ? { ...state.statistics[player].candidateCategoryCounts }
+            : undefined,
         strategicDecisions:
             !forSearch && state.statistics[player].strategicDecisions
                 ? Object.fromEntries(

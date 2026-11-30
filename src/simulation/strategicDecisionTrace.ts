@@ -94,6 +94,11 @@ export function recordDecision(
                       transitionTimeMs: counters.transitionTimeMs ?? 0,
                       evaluationCacheHits: counters.evaluationCacheHits ?? 0,
                       evaluationCacheMisses: counters.evaluationCacheMisses ?? 0,
+                      candidateCategories: counters.candidateCategories ?? {},
+                      hashingTimeMs: counters.hashingTimeMs ?? 0,
+                      transpositionLookupTimeMs: counters.transpositionLookupTimeMs ?? 0,
+                      diversificationTimeMs: counters.diversificationTimeMs ?? 0,
+                      lateMoveTimeMs: counters.lateMoveTimeMs ?? 0,
                   },
               }
             : {}),

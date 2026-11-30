@@ -7,15 +7,19 @@ import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { createPlacedMonster } from "../src/game/monsterActions";
 import {
     chooseStrategicAction,
+    searchQuiescence,
     applyStrategicAction,
     type StrategicDecisionContext,
 } from "../src/simulation/strategicDecision";
 import { getDiceOutcomes } from "../src/simulation/strategicActions";
-import {
-    ADAPTIVE_SEARCH_PRESETS,
-    allocateAdaptiveSearch,
-} from "../src/simulation/adaptiveSearch";
+import { ADAPTIVE_SEARCH_PRESETS, allocateAdaptiveSearch } from "../src/simulation/adaptiveSearch";
 import { createStats, type MatchState } from "../src/simulation/matchState";
+import type { SearchBudget } from "../src/simulation/strategicSearchBudget";
+import {
+    createSearchOptimizationCounters,
+    createSearchOptimizationMemory,
+    resolveSearchOptimizations,
+} from "../src/simulation/searchOptimizations";
 import type { Monster, PlayerId } from "../src/types/GameTypes";
 
 const ENGINES: readonly BotEngineType[] = ["heuristic", "minimax", "hybrid"];
@@ -83,9 +87,7 @@ function addMonster(
         { x: Math.min(8, x + 1), y: Math.min(8, y + 1) },
         { x: Math.min(8, x + 2), y: Math.min(8, y + 1) },
     ];
-    context.state.monsters.push(
-        createPlacedMonster(id, monster, owner, { x, y }, cells, 1),
-    );
+    context.state.monsters.push(createPlacedMonster(id, monster, owner, { x, y }, cells, 1));
     context.state.nextMonsterId++;
 }
 
@@ -146,9 +148,11 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
         const action = chooseStrategicAction(context, 1);
 
         expect(action?.type).toBe("attack");
-        expect(context.state.decisionTraces?.[0]?.candidates.some(
-            ({ actionType }) => actionType === "move",
-        )).toBe(true);
+        expect(
+            context.state.decisionTraces?.[0]?.candidates.some(
+                ({ actionType }) => actionType === "move",
+            ),
+        ).toBe(true);
     });
 });
 
@@ -224,10 +228,7 @@ it("conserve la totalité de la distribution exacte des dés", () => {
     const outcomes = getDiceOutcomes(context.state, context.configuration, 2);
 
     expect(outcomes.length).toBeGreaterThan(12);
-    expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(
-        1,
-        12,
-    );
+    expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(1, 12);
 });
 
 it("complète un tour adverse exact lorsque le budget l’autorise", () => {
@@ -250,4 +251,87 @@ it("ignore les valeurs manuelles en adaptatif mais les respecte en mode fixe", (
 
     context.state.adaptiveSearchEnabled = false;
     expect(allocateAdaptiveSearch(context.state, "normal", manual)).toMatchObject(manual);
+});
+
+it("déclenche la quiescence sur une victoire tactique immédiate", () => {
+    const context = createContext("minimax");
+    context.state.health[2] = 1;
+    context.state.reserves[1].attack = 1;
+    addMonster(context, "finisher", "ghost", 1, 7, 4);
+    const performance = {
+        candidateGenerated: 0,
+        candidateScored: 0,
+        statesCloned: 0,
+        evaluations: 0,
+    };
+    const budget: SearchBudget = {
+        nodeLimit: 250,
+        nodes: 0,
+        depth: 0,
+        pruned: 0,
+        transpositions: 0,
+        cache: new Map(),
+        deadline: Number.POSITIVE_INFINITY,
+        interrupted: false,
+        performance,
+        branchWidth: 5,
+        actionsPerTurn: 2,
+        quiescenceNodes: 0,
+        quiescenceNodeLimit: 40,
+        quiescenceEnabled: true,
+        quiescenceMaxDepth: 1,
+        workLimit: 16_000,
+        optimizations: resolveSearchOptimizations(undefined),
+        memory: createSearchOptimizationMemory(),
+        optimizationCounters: createSearchOptimizationCounters(),
+        transpositionMisses: 0,
+        transpositionExactHits: 0,
+        transpositionBoundHits: 0,
+        transpositionCutoffs: 0,
+        transpositionMovesUsed: 0,
+        maxNodes: 0,
+        minNodes: 0,
+        chanceNodes: 0,
+        chanceOutcomes: 0,
+        leafNodes: 0,
+        workUnits: 0,
+        quiescenceLeavesExamined: 0,
+        quiescenceLeavesEligible: 0,
+        quiescenceSearchesTriggered: 0,
+        quiescenceSearchesCompleted: 0,
+        quiescenceSearchesInterrupted: 0,
+    };
+
+    const score = searchQuiescence(
+        { ...context, performance },
+        1,
+        1,
+        Number.NEGATIVE_INFINITY,
+        Number.POSITIVE_INFINITY,
+        budget,
+    );
+
+    expect(score).toBe(100_000);
+    expect(budget.quiescenceSearchesTriggered).toBe(1);
+    expect(budget.quiescenceSearchesCompleted).toBe(1);
+});
+
+it("détecte des candidats LMR à profondeur 2 sans réduire les actions tactiques", () => {
+    const context = createContext("minimax");
+    context.state.adaptiveSearchEnabled = false;
+    context.state.expectiminimaxConfig = {
+        maxDepth: 2,
+        branchWidth: 5,
+        nodeBudget: 250,
+    };
+    context.state.reserves[1].invocation = 3;
+    context.state.reserves[1].movement = 2;
+    context.state.reserves[1].attack = 2;
+    addMonster(context, "mover", "ghost", 1, 3, 3);
+    addMonster(context, "target", "ghost", 2, 6, 3);
+
+    chooseStrategicAction(context, 1);
+
+    expect(context.state.statistics[1].lateMoveEligible).toBeGreaterThan(0);
+    expect(context.state.statistics[1].lateMoveReductions).toBeGreaterThan(0);
 });

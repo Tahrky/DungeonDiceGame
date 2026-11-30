@@ -10,6 +10,11 @@ import {
 import { allocateAdaptiveSearch } from "../src/simulation/adaptiveSearch";
 import { createStats, type MatchState } from "../src/simulation/matchState";
 import { createEmptyDiceReserve } from "../src/game/diceResources";
+import { createCustomBoard } from "../src/game/boards";
+import {
+    selectDiverseRanked,
+    type StrategicDecisionContext,
+} from "../src/simulation/strategicActions";
 
 function conversion(targetSymbol: "invocation" | "attack" | "movement"): ScoredAction {
     const action: StrategicBotAction = {
@@ -110,5 +115,96 @@ describe("search optimizations", () => {
         expect(allocated.branchWidth).toBeLessThanOrEqual(5);
         expect(allocated.nodeBudget).toBeLessThanOrEqual(120);
         expect(allocated.timeBudgetMs).toBeLessThanOrEqual(300);
+    });
+
+    it("preserves tactical, movement, summon and economic diversity within the width", () => {
+        const context = {
+            state: {
+                health: { 1: 3, 2: 1 },
+                monsters: [
+                    {
+                        id: "mover",
+                        position: { x: 2, y: 4 },
+                        cells: [{ x: 2, y: 4 }],
+                        owner: 1,
+                    },
+                ],
+            },
+            board: createCustomBoard(9, 9),
+            diversificationOptions: {
+                enabled: true,
+                minCategories: 4,
+                maxCandidatesPerCategory: 2,
+                protectTacticalActions: true,
+                categoryPriority: [
+                    "tactical",
+                    "defense",
+                    "attack",
+                    "summon",
+                    "movement",
+                    "convert",
+                ],
+            },
+        } as unknown as StrategicDecisionContext;
+        const tactical = {
+            action: {
+                type: "attack",
+                choice: {
+                    attackerId: "attacker",
+                    attackIndex: 0,
+                    target: { x: 7, y: 4 },
+                    features: {
+                        damage: 2,
+                        kills: 0,
+                        statusDamage: 0,
+                        baseDamage: 1,
+                        healing: 0,
+                        clearedEffects: 0,
+                        buffs: 0,
+                        cooldownsReduced: 0,
+                        friendlyDamage: 0,
+                    },
+                    score: 1000,
+                },
+            },
+            score: 1000,
+        } as ScoredAction;
+        const ranked: ScoredAction[] = [
+            tactical,
+            conversion("attack"),
+            conversion("invocation"),
+            {
+                action: {
+                    type: "summon",
+                    monsterId: "ghost",
+                    placement: { position: { x: 1, y: 4 }, cells: [{ x: 1, y: 4 }] },
+                    candidateCount: 1,
+                },
+                score: 20,
+            },
+            {
+                action: {
+                    type: "move",
+                    monsterId: "mover",
+                    movement: {
+                        position: { x: 3, y: 4 },
+                        path: [
+                            { x: 2, y: 4 },
+                            { x: 3, y: 4 },
+                        ],
+                        routeProgress: 0,
+                    },
+                    cost: 1,
+                    description: "test",
+                },
+                score: 10,
+            },
+        ];
+
+        const selected = selectDiverseRanked(ranked, context, 1, 4, true);
+
+        expect(selected).toHaveLength(4);
+        expect(selected).toContain(tactical);
+        expect(new Set(selected.map(({ action }) => action.type)).size).toBe(4);
     });
 });

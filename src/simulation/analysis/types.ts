@@ -44,15 +44,28 @@ export interface AnalyzablePlayerStats {
     searchBudgetReached?: number;
     transpositionsUsed?: number;
     transpositionMisses?: number;
+    transpositionExactHits?: number;
+    transpositionBoundHits?: number;
+    transpositionCutoffs?: number;
+    transpositionMovesUsed?: number;
     alphaBetaCutoffs?: number;
     lateMoveReductions?: number;
+    lateMoveEligible?: number;
     lateMoveVerifications?: number;
     lateMoveVerificationSuccesses?: number;
+    lateMoveVerificationChanges?: number;
     equivalentActionsRemoved?: number;
     killerMovesUsed?: number;
+    killerMoveCutoffs?: number;
     historyMovesUsed?: number;
+    historyMoveCutoffs?: number;
     principalVariationMovesUsed?: number;
     quiescenceNodes?: number;
+    quiescenceLeavesExamined?: number;
+    quiescenceLeavesEligible?: number;
+    quiescenceSearchesTriggered?: number;
+    quiescenceSearchesCompleted?: number;
+    quiescenceSearchesInterrupted?: number;
     maxNodes?: number;
     minNodes?: number;
     chanceNodes?: number;
@@ -64,6 +77,11 @@ export interface AnalyzablePlayerStats {
     averageBranchingFactor?: number;
     effectiveBranchingFactor?: number;
     searchWorkUnits?: number;
+    candidateCategoryCounts?: Record<string, number>;
+    hashingTimeMs?: number;
+    transpositionLookupTimeMs?: number;
+    diversificationTimeMs?: number;
+    lateMoveTimeMs?: number;
     evaluationCacheHits?: number;
     evaluationCacheMisses?: number;
     strategicDecisions?: Partial<
@@ -136,6 +154,11 @@ export interface AnalyzableMatch {
             transitionTimeMs: number;
             evaluationCacheHits: number;
             evaluationCacheMisses: number;
+            candidateCategories: Record<string, number>;
+            hashingTimeMs: number;
+            transpositionLookupTimeMs: number;
+            diversificationTimeMs: number;
+            lateMoveTimeMs: number;
         };
     }>;
 }
