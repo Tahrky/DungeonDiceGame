@@ -327,10 +327,13 @@ export function searchBestAttackExpectiminimax(
                             }
                             nodes++;
                             const replyBranch = applyChoiceToClone(replyState, board, reply);
-                            if (!replyBranch) return evaluatePosition(replyState, board, rootPlayer);
+                            if (!replyBranch)
+                                return evaluatePosition(replyState, board, rootPlayer);
                             if (replyBranch.winner !== null) {
-                                return getDecisiveScore(replyBranch.winner, rootPlayer) ??
-                                    evaluatePosition(replyBranch, board, rootPlayer);
+                                return (
+                                    getDecisiveScore(replyBranch.winner, rootPlayer) ??
+                                    evaluatePosition(replyBranch, board, rootPlayer)
+                                );
                             }
                             const cacheKey = createSearchCacheKey(
                                 replyBranch,
@@ -384,37 +387,7 @@ export function searchBestAttackHybrid(
     choices: readonly AttackChoice[],
     bestChoice: AttackChoice,
 ): AttackChoice {
-    const configured = state.expectiminimaxConfig ?? TACTICAL_SEARCH_CONFIGURATION;
-    const config = {
-        maxDepth: "maxDepth" in configured ? configured.maxDepth : configured.depth,
-        branchWidth: configured.branchWidth,
-        nodeBudget: configured.nodeBudget,
-    };
-    const heuristicallyRanked = [...choices].sort(
-        (first, second) => second.score - first.score,
-    );
+    const heuristicallyRanked = [...choices].sort((first, second) => second.score - first.score);
     const heuristicBest = heuristicallyRanked[0] ?? bestChoice;
-    const initialWidth = Math.max(1, Math.ceil(config.branchWidth / 2));
-    const originalConfig = state.expectiminimaxConfig;
-
-    state.expectiminimaxConfig = { ...config, branchWidth: initialWidth };
-    let selected = searchBestAttackExpectiminimax(
-        state,
-        board,
-        heuristicallyRanked,
-        heuristicBest,
-    );
-
-    if (heuristicallyRanked.length > initialWidth) {
-        state.expectiminimaxConfig = { ...config, branchWidth: config.branchWidth };
-        selected = searchBestAttackExpectiminimax(
-            state,
-            board,
-            heuristicallyRanked,
-            selected,
-        );
-    }
-
-    state.expectiminimaxConfig = originalConfig;
-    return selected;
+    return searchBestAttackExpectiminimax(state, board, heuristicallyRanked, heuristicBest);
 }

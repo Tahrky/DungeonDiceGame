@@ -1,9 +1,6 @@
 import type { BoardDefinition } from "../game/boards";
 import { getStartingPositions } from "../game/boards";
-import {
-    DEFAULT_BOT_STRATEGY_WEIGHTS,
-    scoreMonsterForProfile,
-} from "../game/botStrategy";
+import { DEFAULT_BOT_STRATEGY_WEIGHTS, scoreMonsterForProfile } from "../game/botStrategy";
 import { convertReservedSymbols } from "../game/diceResources";
 import { getGridDistance } from "../game/geometry";
 import { canInvokeMonster, getInvokedMonsterCount } from "../game/matchRules";
@@ -41,6 +38,7 @@ import type {
     StrategicDecisionContext,
     StrategicPerformanceCounters,
 } from "./strategicTypes";
+import { createSearchCacheKey } from "./combat/searchState";
 export { getDiceOutcomes } from "./strategicDice";
 export type {
     ScoredAction,
@@ -170,15 +168,15 @@ function createPhysicalActions(
     return actions;
 }
 
-function getPhysicalActionCacheKey(
-    context: StrategicDecisionContext,
-    player: PlayerId,
-): string {
+function getPhysicalActionCacheKey(context: StrategicDecisionContext, player: PlayerId): string {
     return [
         player,
         context.board.width,
         context.board.height,
-        context.board.blockedCells.map(({ x, y }) => `${x},${y}`).sort().join(";"),
+        context.board.blockedCells
+            .map(({ x, y }) => `${x},${y}`)
+            .sort()
+            .join(";"),
         context.state.turn,
         context.state.nextMonsterId,
         context.configuration.maxMonstersPerPlayer,
@@ -215,9 +213,7 @@ function canAffordPhysicalAction(
     const { state } = context;
     switch (action.type) {
         case "summon": {
-            const monster = context.deckMonsters[player].find(
-                ({ id }) => id === action.monsterId,
-            );
+            const monster = context.deckMonsters[player].find(({ id }) => id === action.monsterId);
             return !!monster && state.reserves[player].invocation >= monster.cost;
         }
         case "move":
@@ -225,8 +221,11 @@ function canAffordPhysicalAction(
         case "attack": {
             const attacker = state.monsters.find(({ id }) => id === action.choice.attackerId);
             const attack = attacker?.monster.attacks[action.choice.attackIndex];
-            return !!attacker && !!attack &&
-                state.reserves[player].attack >= getBuffedAttackCost(attacker, attack);
+            return (
+                !!attacker &&
+                !!attack &&
+                state.reserves[player].attack >= getBuffedAttackCost(attacker, attack)
+            );
         }
         case "convert":
             return true;
@@ -244,14 +243,8 @@ function generateActions(
         const relaxedState = {
             ...context.state,
             reserves: {
-                1:
-                    player === 1
-                        ? relaxedReserve
-                        : context.state.reserves[1],
-                2:
-                    player === 2
-                        ? relaxedReserve
-                        : context.state.reserves[2],
+                1: player === 1 ? relaxedReserve : context.state.reserves[1],
+                2: player === 2 ? relaxedReserve : context.state.reserves[2],
             },
         };
         physical = createPhysicalActions({ ...context, state: relaxedState }, player);
@@ -266,9 +259,7 @@ function generateActions(
     }
     return [
         ...createConversionCandidates(context.state, player),
-        ...physical.filter((action) =>
-            canAffordPhysicalAction(context, player, action),
-        ),
+        ...physical.filter((action) => canAffordPhysicalAction(context, player, action)),
     ];
 }
 
@@ -277,6 +268,7 @@ export function applyStrategicAction(
     source: MatchState,
     action: StrategicBotAction,
 ): MatchState | null {
+    const startedAt = context.performance ? globalThis.performance.now() : 0;
     if (context.performance) context.performance.statesCloned++;
     const state = cloneMatchState(source, true);
     const player = "player" in action ? action.player : state.currentPlayer;
@@ -289,6 +281,12 @@ export function applyStrategicAction(
                     action.choice.targetSymbol,
                 )
             ) {
+                if (context.performance) {
+                    context.performance.transitionTimeMs =
+                        (context.performance.transitionTimeMs ?? 0) +
+                        globalThis.performance.now() -
+                        startedAt;
+                }
                 return null;
             }
             break;
@@ -316,6 +314,10 @@ export function applyStrategicAction(
             );
             break;
     }
+    if (context.performance) {
+        context.performance.transitionTimeMs =
+            (context.performance.transitionTimeMs ?? 0) + globalThis.performance.now() - startedAt;
+    }
     return state;
 }
 
@@ -325,7 +327,46 @@ export function evaluateActionPotential(
     player: PlayerId,
     performance?: StrategicPerformanceCounters,
 ): number {
-    if (performance) performance.evaluations++;
+    const startedAt = performance ? globalThis.performance.now() : 0;
+    if (performance?.evaluationCache) {
+        const key = createSearchCacheKey(state, player, 0);
+        const cached = performance.evaluationCache.get(key);
+        if (cached !== undefined) {
+            performance.evaluationCacheHits = (performance.evaluationCacheHits ?? 0) + 1;
+            if (performance.evaluationTimeMs !== undefined) {
+                performance.evaluationTimeMs += globalThis.performance.now() - startedAt;
+            }
+            return cached;
+        }
+        performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
+        const evaluated = calculateActionPotential(state, board, player);
+        if (performance.evaluationCache.size >= 512) {
+            const oldest = performance.evaluationCache.keys().next().value;
+            if (oldest !== undefined) performance.evaluationCache.delete(oldest);
+        }
+        performance.evaluationCache.set(key, evaluated);
+        performance.evaluations++;
+        performance.evaluationTimeMs =
+            (performance.evaluationTimeMs ?? 0) + globalThis.performance.now() - startedAt;
+        return evaluated;
+    }
+    if (performance) {
+        performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
+    }
+    const evaluated = calculateActionPotential(state, board, player);
+    if (performance) {
+        performance.evaluations++;
+        performance.evaluationTimeMs =
+            (performance.evaluationTimeMs ?? 0) + globalThis.performance.now() - startedAt;
+    }
+    return evaluated;
+}
+
+function calculateActionPotential(
+    state: MatchState,
+    board: BoardDefinition,
+    player: PlayerId,
+): number {
     const reserve = state.reserves[player];
     const invoked = getInvokedMonsterCount(state.monsters, player);
     let potential = reserve.invocation * 1.5 + reserve.attack * 1.25 + reserve.movement;
@@ -333,7 +374,6 @@ export function evaluateActionPotential(
     if (invoked === 0 && reserve.invocation > 0) potential += 2;
     return evaluateStrategicState(createStrategicSnapshot(state, board, player)) + potential;
 }
-
 
 export function scoreAction(
     context: StrategicDecisionContext,
@@ -354,13 +394,8 @@ export function scoreAction(
                 6;
         }
         score +=
-            getAvailableAttackChoices(
-                next,
-                context.board,
-                action.monsterId,
-                false,
-                true,
-            ).length * 4;
+            getAvailableAttackChoices(next, context.board, action.monsterId, false, true).length *
+            4;
     }
     if (action.type === "convert") {
         const affordableBefore = context.deckMonsters[player].filter((monster) =>
@@ -413,9 +448,7 @@ function preScoreAction(
                     monster.cost <= remaining.invocation,
             ).length;
             const attackUnlocks = getLegalAttackCosts(context.state, context.board).filter(
-                (cost) =>
-                    cost > context.state.reserves[player].attack &&
-                    cost <= remaining.attack,
+                (cost) => cost > context.state.reserves[player].attack && cost <= remaining.attack,
             ).length;
             const targetGain =
                 remaining[action.choice.targetSymbol] * 2 -
@@ -427,9 +460,7 @@ function preScoreAction(
             return targetGain + invocationUnlocks * 20 + attackUnlocks * 12;
         }
         case "summon": {
-            const monster = context.deckMonsters[player].find(
-                ({ id }) => id === action.monsterId,
-            );
+            const monster = context.deckMonsters[player].find(({ id }) => id === action.monsterId);
             if (!monster) return Number.NEGATIVE_INFINITY;
             const value = scoreMonsterForProfile(
                 monster,
@@ -466,8 +497,7 @@ function selectDiverseCandidates(
         .map((action) => ({ action, score: preScoreAction(context, player, action) }))
         .sort(
             (first, second) =>
-                second.score - first.score ||
-                first.action.type.localeCompare(second.action.type),
+                second.score - first.score || first.action.type.localeCompare(second.action.type),
         );
     if (ranked.length <= width) return ranked.map(({ action }) => action);
     if (!diversify) return ranked.slice(0, width).map(({ action }) => action);
@@ -507,6 +537,7 @@ export function preselectCandidates(
     player: PlayerId,
     width: number,
 ): ScoredAction[] {
+    const startedAt = context.performance ? globalThis.performance.now() : 0;
     const generated = generateActions(context, player);
     if (context.performance) context.performance.candidateGenerated += generated.length;
     const deepWidth = Math.min(width, 16);
@@ -517,10 +548,17 @@ export function preselectCandidates(
         deepWidth,
         context.diversifyCandidates !== false,
     );
-    return selected.map((action) => ({
+    const candidates = selected.map((action) => ({
         action,
         score: preScoreAction(context, player, action),
     }));
+    if (context.performance) {
+        context.performance.actionGenerationTimeMs =
+            (context.performance.actionGenerationTimeMs ?? 0) +
+            globalThis.performance.now() -
+            startedAt;
+    }
+    return candidates;
 }
 
 export function scorePreselectedCandidates(
@@ -543,8 +581,7 @@ export function scorePreselectedCandidates(
     return scored
         .sort(
             (first, second) =>
-                second.score - first.score ||
-                first.action.type.localeCompare(second.action.type),
+                second.score - first.score || first.action.type.localeCompare(second.action.type),
         )
         .slice(0, deepWidth);
 }

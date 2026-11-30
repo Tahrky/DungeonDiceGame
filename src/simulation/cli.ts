@@ -5,7 +5,11 @@ import type { BoardDefinition } from "../game/boards";
 import type { GameConfiguration } from "../game/gameConfiguration";
 import { createAITournamentPairs, createCrossProfilePairs } from "./workerPool";
 import { NodeSimulationWorkerPool, startNodeSimulationWorker } from "./nodeWorkerPool";
-import { SIMULATION_CLI_DEFAULTS, SIMULATION_DEFAULTS, TRAINING_DEFAULTS } from "../data/configuration";
+import {
+    SIMULATION_CLI_DEFAULTS,
+    SIMULATION_DEFAULTS,
+    TRAINING_DEFAULTS,
+} from "../data/configuration";
 import { BOT_PROFILES, type SimulationBatchResult } from "./types";
 import { formatElapsedDuration } from "./formatElapsedDuration";
 import { getOptionalValue, parseSimulationArguments } from "./cli/arguments";
@@ -44,6 +48,7 @@ Options :
   --minimax-nodes <n>  Budget de nœuds Expectiminimax
   --hybrid-depth <n>   Profondeur du moteur hybride
   --fixed-search       Désactive l’allocation adaptative
+  --search-mode <mode> reference, ordering, transposition, ordering-transposition, all ou all-quiescence
   --max-adaptive-nodes <n> Plafond du budget adaptatif
   --critical-reserve <n> Réserve critique disponible par tour
   --no-quiescence      Désactive la recherche de stabilisation tactique
@@ -144,11 +149,11 @@ async function runSimulation(
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
     const outputPath = resolve(
         output ??
-        (engineTournament
-            ? `simulation-results/engine-tournament-seed-${options.seed}.json`
-            : crossProfileMode
-                ? `simulation-results/cross-profile-seed-${options.seed}.json`
-                : `simulation-results/matches-${timestamp}-seed-${options.seed}.json`),
+            (engineTournament
+                ? `simulation-results/engine-tournament-seed-${options.seed}.json`
+                : crossProfileMode
+                  ? `simulation-results/cross-profile-seed-${options.seed}.json`
+                  : `simulation-results/matches-${timestamp}-seed-${options.seed}.json`),
     );
     await writeJsonFile(outputPath, result);
     console.log(

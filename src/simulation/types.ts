@@ -136,6 +136,29 @@ export interface PlayerSimulationStats {
     nodesBeyondFirstThree: number;
     searchBudgetReached: number;
     transpositionsUsed: number;
+    transpositionMisses: number;
+    alphaBetaCutoffs: number;
+    lateMoveReductions: number;
+    lateMoveVerifications: number;
+    lateMoveVerificationSuccesses: number;
+    equivalentActionsRemoved: number;
+    killerMovesUsed: number;
+    historyMovesUsed: number;
+    principalVariationMovesUsed: number;
+    quiescenceNodes: number;
+    maxNodes: number;
+    minNodes: number;
+    chanceNodes: number;
+    chanceOutcomes: number;
+    leafNodes: number;
+    evaluationTimeMs: number;
+    actionGenerationTimeMs: number;
+    transitionTimeMs: number;
+    averageBranchingFactor: number;
+    effectiveBranchingFactor: number;
+    searchWorkUnits: number;
+    evaluationCacheHits: number;
+    evaluationCacheMisses: number;
     strategicDecisions?: Partial<
         Record<
             "convert" | "summon" | "move" | "attack",
@@ -156,6 +179,11 @@ export interface PlayerSimulationStats {
                 cacheHits?: number;
                 cacheMisses?: number;
                 quiescenceCalls?: number;
+                evaluationTimeMs?: number;
+                actionGenerationTimeMs?: number;
+                transitionTimeMs?: number;
+                evaluationCacheHits?: number;
+                evaluationCacheMisses?: number;
             }
         >
     >;
@@ -243,6 +271,11 @@ export interface StrategicDecisionPerformance {
     cacheMisses: number;
     searchTimeMs: number;
     quiescenceCalls: number;
+    evaluationTimeMs: number;
+    actionGenerationTimeMs: number;
+    transitionTimeMs: number;
+    evaluationCacheHits: number;
+    evaluationCacheMisses: number;
 }
 
 export interface SimulationBatchResult {

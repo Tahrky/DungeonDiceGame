@@ -9,6 +9,7 @@ import {
     type SimulationOptions,
 } from "../types";
 import { ALL_WEIGHT_GROUPS, type BotWeightGroup, type TrainingMode } from "../training/versioning";
+import { SEARCH_OPTIMIZATION_MODES, type SearchOptimizationMode } from "../searchOptimizations";
 
 const SIMULATION_OPTIONS = new Set([
     "--games",
@@ -46,6 +47,7 @@ const SIMULATION_OPTIONS = new Set([
     "--quiescence-depth",
     "--quiescence-nodes",
     "--hybrid-depth",
+    "--search-mode",
     "--cross-profile",
     "--train-bots",
     "--training-profiles",
@@ -198,6 +200,15 @@ export function parseSimulationArguments(
     const hybridDepth = args.includes("--hybrid-depth")
         ? readIntegerOption(args, "--hybrid-depth", 2, 1, 10)
         : undefined;
+    const searchOptimizationModeValue = getOptionalValue(args, "--search-mode");
+    if (
+        searchOptimizationModeValue !== undefined &&
+        !SEARCH_OPTIMIZATION_MODES.includes(searchOptimizationModeValue as SearchOptimizationMode)
+    ) {
+        throw new Error(
+            `--search-mode doit être l'un de : ${SEARCH_OPTIMIZATION_MODES.join(", ")}.`,
+        );
+    }
     const tournamentProfilesValue = getOptionalValue(args, "--tournament-profiles");
     const tournamentProfiles =
         tournamentProfilesValue === "all"
@@ -207,16 +218,30 @@ export function parseSimulationArguments(
               : undefined;
     const options: SimulationOptions = {
         games: readIntegerOption(args, "--games", SIMULATION_CLI_DEFAULTS.games, 1, 10000),
-        seed: readIntegerOption(args, "--seed", SIMULATION_DEFAULTS.seed ?? (Date.now() >>> 0), 0, 0xffff_ffff),
+        seed: readIntegerOption(
+            args,
+            "--seed",
+            SIMULATION_DEFAULTS.seed ?? Date.now() >>> 0,
+            0,
+            0xffff_ffff,
+        ),
         maxTurns: readIntegerOption(args, "--max-turns", SIMULATION_DEFAULTS.maxTurns, 1, 10000),
         profile1,
         profile2,
         engine1,
         engine2,
-        expectiminimax: engine1 === "minimax" || engine1 === "hybrid" ||
-            engine2 === "minimax" || engine2 === "hybrid",
+        expectiminimax:
+            engine1 === "minimax" ||
+            engine1 === "hybrid" ||
+            engine2 === "minimax" ||
+            engine2 === "hybrid",
         ...(minimaxDepth === undefined ? {} : { expectiminimaxMaxDepth: minimaxDepth }),
         ...(hybridDepth === undefined ? {} : { expectiminimaxMaxDepth: hybridDepth }),
+        ...(searchOptimizationModeValue === undefined
+            ? {}
+            : {
+                  searchOptimizationMode: searchOptimizationModeValue as SearchOptimizationMode,
+              }),
         ...(minimaxNodes === undefined ? {} : { expectiminimaxNodeBudget: minimaxNodes }),
         ...(strategicTimeBudgetMs === undefined ? {} : { strategicTimeBudgetMs }),
         ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),

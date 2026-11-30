@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     chanceValue,
+    alphaBetaValue,
     maxValue,
     minValue,
     shouldStopSearch,
@@ -27,6 +28,40 @@ describe("Expectiminimax", () => {
                 (value) => value,
             ),
         ).toBeCloseTo(7.5);
+    });
+
+    it("refuse une distribution CHANCE incomplète", () => {
+        expect(() => chanceValue([{ outcome: 4, probability: 0.5 }], (value) => value)).toThrow(
+            "totaliser exactement 1",
+        );
+    });
+
+    it("conserve la valeur exacte quel que soit l'ordre des branches", () => {
+        const tree = {
+            value: 0,
+            children: [
+                { value: 1, children: [] },
+                {
+                    value: 2,
+                    children: [
+                        { value: 5, children: [] },
+                        { value: 3, children: [] },
+                    ],
+                },
+            ],
+        };
+        const reversed = {
+            ...tree,
+            children: [...tree.children].reverse().map((node) => ({
+                ...node,
+                children: [...node.children].reverse(),
+            })),
+        };
+        const evaluate = (node: typeof tree) => node.value;
+        const children = (node: typeof tree) => node.children as (typeof tree)[];
+
+        expect(alphaBetaValue(tree, 2, true, children, evaluate)).toBe(3);
+        expect(alphaBetaValue(reversed, 2, true, children, evaluate)).toBe(3);
     });
 
     it("respecte le budget maximal", () => {
@@ -70,8 +105,6 @@ describe("Expectiminimax", () => {
         expect(state.reserves[1].attack).toBe(2);
         expect(state.statistics[1].searchNodes).toBe(0);
         expect(state.movementStagnation["monster-1"]).toBe(2);
-        expect(createSearchCacheKey(state, 1, 1)).not.toBe(
-            createSearchCacheKey(clone, 1, 1),
-        );
+        expect(createSearchCacheKey(state, 1, 1)).not.toBe(createSearchCacheKey(clone, 1, 1));
     });
 });

@@ -1,7 +1,13 @@
 import type { BoardDefinition } from "../../game/boards";
 import type { DiceReserve, Monster, PlayerId } from "../../types/GameTypes";
 import type { OutcomeRate } from "../statistics";
-import type { BotProfile, BotEngineType, FinalBoard, FinalMonster, SimulationEvent } from "../types";
+import type {
+    BotProfile,
+    BotEngineType,
+    FinalBoard,
+    FinalMonster,
+    SimulationEvent,
+} from "../types";
 
 export interface AnalyzablePlayerStats {
     summoned: number;
@@ -37,6 +43,29 @@ export interface AnalyzablePlayerStats {
     searchNodes?: number;
     searchBudgetReached?: number;
     transpositionsUsed?: number;
+    transpositionMisses?: number;
+    alphaBetaCutoffs?: number;
+    lateMoveReductions?: number;
+    lateMoveVerifications?: number;
+    lateMoveVerificationSuccesses?: number;
+    equivalentActionsRemoved?: number;
+    killerMovesUsed?: number;
+    historyMovesUsed?: number;
+    principalVariationMovesUsed?: number;
+    quiescenceNodes?: number;
+    maxNodes?: number;
+    minNodes?: number;
+    chanceNodes?: number;
+    chanceOutcomes?: number;
+    leafNodes?: number;
+    evaluationTimeMs?: number;
+    actionGenerationTimeMs?: number;
+    transitionTimeMs?: number;
+    averageBranchingFactor?: number;
+    effectiveBranchingFactor?: number;
+    searchWorkUnits?: number;
+    evaluationCacheHits?: number;
+    evaluationCacheMisses?: number;
     strategicDecisions?: Partial<
         Record<
             "convert" | "summon" | "move" | "attack",
@@ -57,6 +86,11 @@ export interface AnalyzablePlayerStats {
                 cacheHits?: number;
                 cacheMisses?: number;
                 quiescenceCalls?: number;
+                evaluationTimeMs?: number;
+                actionGenerationTimeMs?: number;
+                transitionTimeMs?: number;
+                evaluationCacheHits?: number;
+                evaluationCacheMisses?: number;
             }
         >
     >;
@@ -97,6 +131,11 @@ export interface AnalyzableMatch {
             cacheMisses: number;
             searchTimeMs: number;
             quiescenceCalls: number;
+            evaluationTimeMs: number;
+            actionGenerationTimeMs: number;
+            transitionTimeMs: number;
+            evaluationCacheHits: number;
+            evaluationCacheMisses: number;
         };
     }>;
 }

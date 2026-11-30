@@ -12,6 +12,7 @@ import type {
     SimulationEvent,
     TacticalDecisionTrace,
 } from "./types";
+import type { SearchOptimizationOptions } from "./searchOptimizations";
 
 export interface MatchState {
     turn: number;
@@ -42,6 +43,7 @@ export interface MatchState {
     quiescenceMaxDepth?: number;
     quiescenceNodeBudget?: number;
     adaptiveBudgetSpentThisTurn?: number;
+    searchOptimizations?: Partial<SearchOptimizationOptions>;
     nextTurnDice?: {
         count: number;
         removeInvocationDiceWhenNoMonsters: boolean;
@@ -106,6 +108,29 @@ export function createStats(): PlayerSimulationStats {
         nodesBeyondFirstThree: 0,
         searchBudgetReached: 0,
         transpositionsUsed: 0,
+        transpositionMisses: 0,
+        alphaBetaCutoffs: 0,
+        lateMoveReductions: 0,
+        lateMoveVerifications: 0,
+        lateMoveVerificationSuccesses: 0,
+        equivalentActionsRemoved: 0,
+        killerMovesUsed: 0,
+        historyMovesUsed: 0,
+        principalVariationMovesUsed: 0,
+        quiescenceNodes: 0,
+        maxNodes: 0,
+        minNodes: 0,
+        chanceNodes: 0,
+        chanceOutcomes: 0,
+        leafNodes: 0,
+        evaluationTimeMs: 0,
+        actionGenerationTimeMs: 0,
+        transitionTimeMs: 0,
+        averageBranchingFactor: 0,
+        effectiveBranchingFactor: 0,
+        searchWorkUnits: 0,
+        evaluationCacheHits: 0,
+        evaluationCacheMisses: 0,
     };
 }
 
@@ -132,12 +157,12 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
         actionsSkippedByReason: { ...state.statistics[player].actionsSkippedByReason },
         strategicDecisions:
             !forSearch && state.statistics[player].strategicDecisions
-            ? Object.fromEntries(
-                  Object.entries(state.statistics[player].strategicDecisions).map(
-                      ([category, metrics]) => [category, metrics ? { ...metrics } : metrics],
-                  ),
-              )
-            : undefined,
+                ? Object.fromEntries(
+                      Object.entries(state.statistics[player].strategicDecisions).map(
+                          ([category, metrics]) => [category, metrics ? { ...metrics } : metrics],
+                      ),
+                  )
+                : undefined,
     });
 
     return {
@@ -156,8 +181,8 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
         strategyWeights: forSearch
             ? state.strategyWeights
             : state.strategyWeights
-            ? byPlayer((player) => ({ ...state.strategyWeights![player] }))
-            : undefined,
+              ? byPlayer((player) => ({ ...state.strategyWeights![player] }))
+              : undefined,
         nextTurnDice: state.nextTurnDice ? { ...state.nextTurnDice } : undefined,
         expectiminimaxConfig: state.expectiminimaxConfig
             ? { ...state.expectiminimaxConfig }
@@ -189,9 +214,7 @@ export function createStrategicSnapshot(
         tactics: state.tactics,
         currentPlayer: player,
         turn: state.turn,
-        ...(state.strategyWeights
-            ? { strategyWeights: state.strategyWeights[player] }
-            : {}),
+        ...(state.strategyWeights ? { strategyWeights: state.strategyWeights[player] } : {}),
     };
 }
 

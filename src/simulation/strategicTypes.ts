@@ -27,6 +27,12 @@ export interface StrategicPerformanceCounters {
     cacheHits?: number;
     cacheMisses?: number;
     quiescenceCalls?: number;
+    evaluationTimeMs?: number;
+    actionGenerationTimeMs?: number;
+    transitionTimeMs?: number;
+    evaluationCache?: Map<string, number>;
+    evaluationCacheHits?: number;
+    evaluationCacheMisses?: number;
 }
 
 export interface ScoredAction {

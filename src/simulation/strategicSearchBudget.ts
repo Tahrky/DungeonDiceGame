@@ -1,8 +1,15 @@
 import type { StrategicPerformanceCounters } from "./strategicTypes";
+import type {
+    SearchOptimizationCounters,
+    SearchOptimizationMemory,
+    SearchOptimizationOptions,
+} from "./searchOptimizations";
 
 export interface TranspositionEntry {
     value: number;
     bound: "exact" | "lower" | "upper";
+    depth: number;
+    bestAction?: string;
 }
 
 export interface SearchBudget {
@@ -22,6 +29,16 @@ export interface SearchBudget {
     quiescenceEnabled: boolean;
     quiescenceMaxDepth: number;
     workLimit: number;
+    optimizations: SearchOptimizationOptions;
+    memory: SearchOptimizationMemory;
+    optimizationCounters: SearchOptimizationCounters;
+    transpositionMisses: number;
+    maxNodes: number;
+    minNodes: number;
+    chanceNodes: number;
+    chanceOutcomes: number;
+    leafNodes: number;
+    workUnits: number;
 }
 
 export function budgetExhausted(budget: SearchBudget): boolean {

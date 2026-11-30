@@ -17,10 +17,7 @@ export interface AdaptiveSearchAllocation extends SearchConfiguration {
 }
 
 export const ADAPTIVE_SEARCH_PRESETS: Readonly<
-    Record<
-        StrategicCriticalityLevel,
-        Omit<AdaptiveSearchAllocation, "criticality" | "usedReserve">
-    >
+    Record<StrategicCriticalityLevel, Omit<AdaptiveSearchAllocation, "criticality" | "usedReserve">>
 > = {
     quiet: {
         maxDepth: 1,
@@ -82,9 +79,32 @@ export function allocateAdaptiveSearch(
         criticality === "critical" || criticality === "high"
             ? Math.min(preset.nodeBudget, reserveAvailable)
             : preset.nodeBudget;
+    const allocatedDepth =
+        state.adaptiveDepthEnabled === false
+            ? nominal.maxDepth
+            : Math.min(nominal.maxDepth, preset.maxDepth);
+    const allocatedWidth =
+        state.adaptiveWidthEnabled === false
+            ? nominal.branchWidth
+            : Math.min(nominal.branchWidth, preset.branchWidth);
+    const allocatedNodes =
+        state.adaptiveBudgetEnabled === false
+            ? nominal.nodeBudget
+            : Math.min(
+                  nominal.nodeBudget,
+                  Math.max(1, nodeBudget),
+                  state.maxAdaptiveNodeBudget ?? nominal.nodeBudget,
+              );
+    const allocatedTime =
+        nominal.timeBudgetMs === undefined
+            ? preset.timeBudgetMs
+            : Math.min(nominal.timeBudgetMs, preset.timeBudgetMs ?? nominal.timeBudgetMs);
     return {
         ...preset,
-        nodeBudget: Math.max(1, nodeBudget),
+        maxDepth: allocatedDepth,
+        branchWidth: allocatedWidth,
+        nodeBudget: allocatedNodes,
+        ...(allocatedTime === undefined ? {} : { timeBudgetMs: allocatedTime }),
         criticality,
         usedReserve: criticality === "high" || criticality === "critical",
     };

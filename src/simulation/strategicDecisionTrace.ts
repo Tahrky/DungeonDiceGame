@@ -89,6 +89,11 @@ export function recordDecision(
                       cacheMisses: counters.cacheMisses ?? 0,
                       searchTimeMs: performance.now() - startedAt,
                       quiescenceCalls: counters.quiescenceCalls ?? 0,
+                      evaluationTimeMs: counters.evaluationTimeMs ?? 0,
+                      actionGenerationTimeMs: counters.actionGenerationTimeMs ?? 0,
+                      transitionTimeMs: counters.transitionTimeMs ?? 0,
+                      evaluationCacheHits: counters.evaluationCacheHits ?? 0,
+                      evaluationCacheMisses: counters.evaluationCacheMisses ?? 0,
                   },
               }
             : {}),
@@ -126,6 +131,11 @@ export function recordMetrics(
         cacheHits: 0,
         cacheMisses: 0,
         quiescenceCalls: 0,
+        evaluationTimeMs: 0,
+        actionGenerationTimeMs: 0,
+        transitionTimeMs: 0,
+        evaluationCacheHits: 0,
+        evaluationCacheMisses: 0,
     };
     current.decisions++;
     current.candidates += candidates.length;
@@ -134,16 +144,26 @@ export function recordMetrics(
     current.pruned += pruned;
     current.changedFromHeuristic += selected.action === candidates[0]?.action ? 0 : 1;
     current.selectedScore += selected.score;
-    current.candidateGenerated =
-        (current.candidateGenerated ?? 0) + counters.candidateGenerated;
+    current.candidateGenerated = (current.candidateGenerated ?? 0) + counters.candidateGenerated;
     current.candidateScored = (current.candidateScored ?? 0) + counters.candidateScored;
     current.statesCloned = (current.statesCloned ?? 0) + counters.statesCloned;
     current.evaluations = (current.evaluations ?? 0) + counters.evaluations;
     current.routeAnalyses = (current.routeAnalyses ?? 0) + (counters.routeAnalyses ?? 0);
     current.cacheHits = (current.cacheHits ?? 0) + (counters.cacheHits ?? 0);
     current.cacheMisses = (current.cacheMisses ?? 0) + (counters.cacheMisses ?? 0);
-    current.quiescenceCalls =
-        (current.quiescenceCalls ?? 0) + (counters.quiescenceCalls ?? 0);
+    current.quiescenceCalls = (current.quiescenceCalls ?? 0) + (counters.quiescenceCalls ?? 0);
+    if (context.state.debug) {
+        current.evaluationTimeMs =
+            (current.evaluationTimeMs ?? 0) + (counters.evaluationTimeMs ?? 0);
+        current.actionGenerationTimeMs =
+            (current.actionGenerationTimeMs ?? 0) + (counters.actionGenerationTimeMs ?? 0);
+        current.transitionTimeMs =
+            (current.transitionTimeMs ?? 0) + (counters.transitionTimeMs ?? 0);
+    }
+    current.evaluationCacheHits =
+        (current.evaluationCacheHits ?? 0) + (counters.evaluationCacheHits ?? 0);
+    current.evaluationCacheMisses =
+        (current.evaluationCacheMisses ?? 0) + (counters.evaluationCacheMisses ?? 0);
     if (context.state.debug) current.decisionTimeMs += performance.now() - startedAt;
     metrics[category] = current;
 }

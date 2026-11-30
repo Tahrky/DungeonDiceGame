@@ -1,5 +1,11 @@
 import { isPlainRecord } from "../utils/guards";
 import type { GameConfiguration } from "./gameConfiguration";
+import {
+    getSearchOptimizationMode,
+    SEARCH_OPTIMIZATION_MODES,
+    type SearchOptimizationMode,
+    type SearchOptimizationOptions,
+} from "../simulation/searchOptimizations";
 
 export type BotEngineType = "heuristic" | "minimax" | "hybrid";
 
@@ -26,6 +32,8 @@ export interface BotDecisionOptions {
     quiescenceNodeBudget?: number;
     engine1?: BotEngineType;
     engine2?: BotEngineType;
+    searchOptimizations?: Partial<SearchOptimizationOptions>;
+    searchOptimizationMode?: SearchOptimizationMode;
 }
 
 const OPTION_KEYS = new Set([
@@ -51,6 +59,8 @@ const OPTION_KEYS = new Set([
     "quiescenceNodeBudget",
     "engine1",
     "engine2",
+    "searchOptimizations",
+    "searchOptimizationMode",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -59,6 +69,32 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
     }
     for (const [key, option] of Object.entries(value)) {
         if (!OPTION_KEYS.has(key)) return null;
+        if (key === "searchOptimizations") {
+            if (!isPlainRecord(option)) return null;
+            const validKeys = new Set([
+                "moveOrdering",
+                "principalVariation",
+                "killerMoves",
+                "historyHeuristic",
+                "transpositionTable",
+                "evaluationCache",
+                "lateMoveReduction",
+                "equivalentActions",
+            ]);
+            if (
+                Object.entries(option).some(
+                    ([optimization, enabled]) =>
+                        !validKeys.has(optimization) || typeof enabled !== "boolean",
+                )
+            ) {
+                return null;
+            }
+            continue;
+        }
+        if (key === "searchOptimizationMode") {
+            if (!SEARCH_OPTIMIZATION_MODES.includes(option as SearchOptimizationMode)) return null;
+            continue;
+        }
         if (key === "engine1" || key === "engine2") {
             if (option !== "heuristic" && option !== "minimax" && option !== "hybrid") return null;
             continue;
@@ -67,12 +103,12 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             key === "expectiminimaxMaxDepth" ||
             key === "expectiminimaxBranchWidth" ||
             key === "expectiminimaxNodeBudget" ||
-            key === "strategicTimeBudgetMs"
-            || key === "maxAdaptiveNodeBudget"
-            || key === "reservedCriticalNodes"
-            || key === "maxStrategicActionsPerTurn"
-            || key === "quiescenceMaxDepth"
-            || key === "quiescenceNodeBudget"
+            key === "strategicTimeBudgetMs" ||
+            key === "maxAdaptiveNodeBudget" ||
+            key === "reservedCriticalNodes" ||
+            key === "maxStrategicActionsPerTurn" ||
+            key === "quiescenceMaxDepth" ||
+            key === "quiescenceNodeBudget"
         ) {
             if (
                 !Number.isInteger(option) ||
@@ -147,6 +183,15 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             : { quiescenceNodeBudget: value.quiescenceNodeBudget as number }),
         ...(value.engine1 === undefined ? {} : { engine1: value.engine1 as BotEngineType }),
         ...(value.engine2 === undefined ? {} : { engine2: value.engine2 as BotEngineType }),
+        ...(value.searchOptimizations === undefined
+            ? {}
+            : {
+                  searchOptimizations:
+                      value.searchOptimizations as Partial<SearchOptimizationOptions>,
+              }),
+        ...(value.searchOptimizationMode === undefined
+            ? {}
+            : { searchOptimizationMode: value.searchOptimizationMode as SearchOptimizationMode }),
     };
 }
 
@@ -181,8 +226,16 @@ export function createBotDecisionSettings(
         maxAdaptiveNodeBudget: options.maxAdaptiveNodeBudget,
         reservedCriticalNodes: options.reservedCriticalNodes,
         maxStrategicActionsPerTurn: options.maxStrategicActionsPerTurn ?? 24,
-        quiescenceEnabled: options.quiescenceEnabled ?? true,
+        quiescenceEnabled:
+            options.searchOptimizationMode === "all"
+                ? false
+                : options.searchOptimizationMode === "all-quiescence"
+                  ? true
+                  : (options.quiescenceEnabled ?? true),
         quiescenceMaxDepth: options.quiescenceMaxDepth ?? 1,
         quiescenceNodeBudget: options.quiescenceNodeBudget ?? 40,
+        searchOptimizations: options.searchOptimizationMode
+            ? getSearchOptimizationMode(options.searchOptimizationMode)
+            : options.searchOptimizations,
     };
 }
