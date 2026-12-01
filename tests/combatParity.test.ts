@@ -90,8 +90,11 @@ function compareAttack(
     const state = simulation(structuredClone(monsters), { ...health });
     const scene = new CombatScene();
     scene.configure(sceneMonsters, { ...health });
-    const choice = getAvailableAttackChoices(state, board, undefined, false, true).find(
-        (candidate) => candidate.target.x === target.x && candidate.target.y === target.y,
+    const choice = getAvailableAttackChoices(state, board, monsters[0]!.id, false, true).find(
+        (candidate) =>
+            candidate.attackIndex === 0 &&
+            candidate.target.x === target.x &&
+            candidate.target.y === target.y,
     );
     if (!choice) throw new Error("Attaque de simulation attendue.");
     scene.attack(sceneMonsters[0]!, target);

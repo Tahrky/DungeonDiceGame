@@ -28,6 +28,7 @@ export function recordDecision(
     counters: StrategicPerformanceCounters,
     criticality?: StrategicCriticality,
     allocation?: AdaptiveSearchAllocation,
+    searchScore?: number,
 ): void {
     const state = context.state;
     if (!state.decisionTraces) return;
@@ -77,6 +78,7 @@ export function recordDecision(
         selectedIndex: selected
             ? candidates.findIndex(({ action }) => action === selected.action)
             : -1,
+        ...(searchScore === undefined ? {} : { searchScore }),
         ...(context.state.debug
             ? {
                   performance: {
@@ -99,6 +101,9 @@ export function recordDecision(
                       transpositionLookupTimeMs: counters.transpositionLookupTimeMs ?? 0,
                       diversificationTimeMs: counters.diversificationTimeMs ?? 0,
                       lateMoveTimeMs: counters.lateMoveTimeMs ?? 0,
+                      ...(counters.lastEvaluationBreakdown
+                          ? { evaluationBreakdown: counters.lastEvaluationBreakdown }
+                          : {}),
                   },
               }
             : {}),

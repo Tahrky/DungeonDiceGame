@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import type { SearchOptimizationOptions } from "./searchOptimizations";
 import type { CandidateDiversificationOptions } from "./strategicTypes";
+import type { StrategicEvaluationConfiguration } from "../game/ai";
 
 export interface MatchState {
     turn: number;
@@ -46,6 +47,7 @@ export interface MatchState {
     adaptiveBudgetSpentThisTurn?: number;
     searchOptimizations?: Partial<SearchOptimizationOptions>;
     candidateDiversification?: Partial<CandidateDiversificationOptions>;
+    evaluationConfiguration?: StrategicEvaluationConfiguration;
     nextTurnDice?: {
         count: number;
         removeInvocationDiceWhenNoMonsters: boolean;
@@ -148,6 +150,12 @@ export function createStats(): PlayerSimulationStats {
         transpositionLookupTimeMs: 0,
         diversificationTimeMs: 0,
         lateMoveTimeMs: 0,
+        engineDecisionComparisons: {
+            identicalToHeuristic: 0,
+            differentFromHeuristic: 0,
+            transitions: {},
+            immediateWinsMissed: 0,
+        },
         evaluationCacheHits: 0,
         evaluationCacheMisses: 0,
     };
@@ -177,6 +185,14 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
         candidateCategoryCounts: state.statistics[player].candidateCategoryCounts
             ? { ...state.statistics[player].candidateCategoryCounts }
             : undefined,
+        engineDecisionComparisons: state.statistics[player].engineDecisionComparisons
+            ? {
+                  ...state.statistics[player].engineDecisionComparisons,
+                  transitions: {
+                      ...state.statistics[player].engineDecisionComparisons.transitions,
+                  },
+              }
+            : undefined,
         strategicDecisions:
             !forSearch && state.statistics[player].strategicDecisions
                 ? Object.fromEntries(
@@ -205,6 +221,13 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
             : state.strategyWeights
               ? byPlayer((player) => ({ ...state.strategyWeights![player] }))
               : undefined,
+        evaluationConfiguration: state.evaluationConfiguration
+            ? {
+                  ...state.evaluationConfiguration,
+                  weights: { ...state.evaluationConfiguration.weights },
+                  enabledComponents: [...state.evaluationConfiguration.enabledComponents],
+              }
+            : undefined,
         nextTurnDice: state.nextTurnDice ? { ...state.nextTurnDice } : undefined,
         expectiminimaxConfig: state.expectiminimaxConfig
             ? { ...state.expectiminimaxConfig }
@@ -237,6 +260,9 @@ export function createStrategicSnapshot(
         currentPlayer: player,
         turn: state.turn,
         ...(state.strategyWeights ? { strategyWeights: state.strategyWeights[player] } : {}),
+        ...(state.evaluationConfiguration
+            ? { evaluationConfiguration: state.evaluationConfiguration }
+            : {}),
     };
 }
 

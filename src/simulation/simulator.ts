@@ -1,5 +1,5 @@
 import { getDefaultBoard, type BoardDefinition } from "../game/boards";
-import { createBotDecisionSettings } from "../game/botConfiguration";
+import { createBotDecisionSettings, parseBotDecisionOptions } from "../game/botConfiguration";
 import {
     chooseBotTactic,
     DEFAULT_BOT_STRATEGY_WEIGHTS,
@@ -66,7 +66,7 @@ export function createInitialState(
         decisionTraces: options.recordDecisionTraces ? [] : undefined,
         profiles,
         engines: byPlayer((player) =>
-            player === 1 ? options.engine1 ?? "heuristic" : options.engine2 ?? "heuristic",
+            player === 1 ? (options.engine1 ?? "heuristic") : (options.engine2 ?? "heuristic"),
         ),
         tactics: byPlayer(
             (player) => chooseBotTactic(profiles[player], profiles[opposingPlayer(player)]).tactic,
@@ -185,13 +185,15 @@ function createMatch(
                     state.expectiminimaxConfig?.nodeBudget ??
                     250,
             };
+            state.evaluationConfiguration =
+                playerSearchOptions?.evaluationConfiguration ?? options.evaluationConfiguration;
             state.expectiminimax =
                 options.playerOptions?.[player]?.expectiminimax ??
                 (state.engines?.[player] === "heuristic"
                     ? false
                     : state.engines?.[player] === "minimax" ||
-                        state.engines?.[player] === "hybrid" ||
-                        options.expectiminimax === true);
+                      state.engines?.[player] === "hybrid" ||
+                      options.expectiminimax === true);
             state.strategicTimeBudgetMs =
                 playerSearchOptions?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs;
             state.adaptiveSearchEnabled =
@@ -271,26 +273,27 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                 ([player, value]) =>
                     (player !== "1" && player !== "2") ||
                     !isPlainRecord(value) ||
-                    Object.entries(value).some(
-                        ([key, enabled]) =>
-                            (key === "movementAttackCombos" ||
-                                key === "summonPlacementPairs" ||
-                                key === "expectiminimax" ||
-                                key === "adaptiveSearchEnabled" ||
-                                key === "adaptiveDepthEnabled" ||
-                                key === "adaptiveWidthEnabled" ||
-                                key === "adaptiveBudgetEnabled")
-                                ? typeof enabled !== "boolean"
-                                : (key === "expectiminimaxMaxDepth" ||
-                                      key === "expectiminimaxBranchWidth" ||
-                                          key === "expectiminimaxNodeBudget" ||
-                                          key === "strategicTimeBudgetMs" ||
-                                          key === "maxAdaptiveNodeBudget" ||
-                                          key === "reservedCriticalNodes")
-                                  ? !Number.isInteger(enabled) ||
-                                    (enabled as number) <
-                                        (key === "reservedCriticalNodes" ? 0 : 1)
-                                  : true,
+                    Object.entries(value).some(([key, enabled]) =>
+                        key === "movementAttackCombos" ||
+                        key === "summonPlacementPairs" ||
+                        key === "expectiminimax" ||
+                        key === "adaptiveSearchEnabled" ||
+                        key === "adaptiveDepthEnabled" ||
+                        key === "adaptiveWidthEnabled" ||
+                        key === "adaptiveBudgetEnabled"
+                            ? typeof enabled !== "boolean"
+                            : key === "evaluationConfiguration"
+                              ? parseBotDecisionOptions({ evaluationConfiguration: enabled }) ===
+                                null
+                              : key === "expectiminimaxMaxDepth" ||
+                                  key === "expectiminimaxBranchWidth" ||
+                                  key === "expectiminimaxNodeBudget" ||
+                                  key === "strategicTimeBudgetMs" ||
+                                  key === "maxAdaptiveNodeBudget" ||
+                                  key === "reservedCriticalNodes"
+                                ? !Number.isInteger(enabled) ||
+                                  (enabled as number) < (key === "reservedCriticalNodes" ? 0 : 1)
+                                : true,
                     ),
             )
         ) {
@@ -323,10 +326,7 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     }
 }
 
-type MatchSummaryInput = Pick<
-    MatchResult,
-    "winner" | "turns" | "startingPlayer" | "profiles"
->;
+type MatchSummaryInput = Pick<MatchResult, "winner" | "turns" | "startingPlayer" | "profiles">;
 
 function summarizeMatches(matches: readonly MatchSummaryInput[]): SimulationBatchResult["summary"] {
     const wins: Record<PlayerId, number> = { 1: 0, 2: 0 };
@@ -369,8 +369,7 @@ export function runSimulations(
     for (const monster of configuration.monsters) {
         if (!monstersById.has(monster.id)) monstersById.set(monster.id, monster);
     }
-    const matchupCount =
-        (options.profilePairs?.length ?? 1) * (options.enginePairs?.length ?? 1);
+    const matchupCount = (options.profilePairs?.length ?? 1) * (options.enginePairs?.length ?? 1);
     const pairedTournament = options.engineTournament === true;
     const matches: MatchResult[] = [];
     const aggregateRecords: NonNullable<SimulationBatchResult["aggregate"]>["records"] = [];
@@ -391,9 +390,7 @@ export function runSimulations(
             {
                 ...options,
                 ...(profilePair ?? {}),
-                ...(enginePair
-                    ? { engine1: enginePair.engine1, engine2: enginePair.engine2 }
-                    : {}),
+                ...(enginePair ? { engine1: enginePair.engine1, engine2: enginePair.engine2 } : {}),
             },
             configuration,
             board,

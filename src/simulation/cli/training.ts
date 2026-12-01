@@ -2,9 +2,10 @@ import { resolve } from "node:path";
 import { TRAINING_DEFAULTS } from "../../data/configuration";
 import type { BoardDefinition } from "../../game/boards";
 import type { GameConfiguration } from "../../game/gameConfiguration";
-import { trainBotStrategies, type TrainedProfileReport } from "../training";
+import { trainBotStrategies, trainEvaluationWeights, type TrainedProfileReport } from "../training";
 import type { TrainingSimulationRunner } from "../training/metrics";
 import { BOT_PROFILES } from "../types";
+import type { BotEngineType } from "../../game/botConfiguration";
 import {
     getOptionalValue,
     parseProfileList,
@@ -45,10 +46,34 @@ export async function runBotTraining(
     const report = await trainBotStrategies({
         seed: readIntegerOption(args, "--seed", TRAINING_DEFAULTS.seed, 0, 0xffff_ffff),
         maxTurns: readIntegerOption(args, "--max-turns", TRAINING_DEFAULTS.maxTurns, 1, 10000),
-        trainingSeedCount: readIntegerOption(args, "--training-seeds", TRAINING_DEFAULTS.trainingSeedCount, 1, 100),
-        selectionSeedCount: readIntegerOption(args, "--selection-seeds", TRAINING_DEFAULTS.selectionSeedCount, 1, 100),
-        validationSeedCount: readIntegerOption(args, "--validation-seeds", TRAINING_DEFAULTS.validationSeedCount, 1, 100),
-        generations: readIntegerOption(args, "--generations", TRAINING_DEFAULTS.generations, 0, 100),
+        trainingSeedCount: readIntegerOption(
+            args,
+            "--training-seeds",
+            TRAINING_DEFAULTS.trainingSeedCount,
+            1,
+            100,
+        ),
+        selectionSeedCount: readIntegerOption(
+            args,
+            "--selection-seeds",
+            TRAINING_DEFAULTS.selectionSeedCount,
+            1,
+            100,
+        ),
+        validationSeedCount: readIntegerOption(
+            args,
+            "--validation-seeds",
+            TRAINING_DEFAULTS.validationSeedCount,
+            1,
+            100,
+        ),
+        generations: readIntegerOption(
+            args,
+            "--generations",
+            TRAINING_DEFAULTS.generations,
+            0,
+            100,
+        ),
         populationSize: readIntegerOption(
             args,
             "--population",
@@ -79,4 +104,103 @@ export async function runBotTraining(
         `Entraînement ${report.trainingId} terminé en ${report.elapsedMs.toFixed(0)} ms. ` +
             `Rapport : ${outputPath}`,
     );
+}
+
+export async function runEvaluationTraining(
+    args: string[],
+    configuration: GameConfiguration,
+    board: BoardDefinition,
+    simulationRunner: TrainingSimulationRunner,
+): Promise<void> {
+    const startedAt = performance.now();
+    const report = await trainEvaluationWeights(
+        {
+            seed: readIntegerOption(args, "--seed", TRAINING_DEFAULTS.seed, 0, 0xffff_ffff),
+            maxTurns: readIntegerOption(args, "--max-turns", TRAINING_DEFAULTS.maxTurns, 1, 10000),
+            trainingSeedCount: readIntegerOption(
+                args,
+                "--training-seeds",
+                TRAINING_DEFAULTS.trainingSeedCount,
+                1,
+                100,
+            ),
+            selectionSeedCount: readIntegerOption(
+                args,
+                "--selection-seeds",
+                TRAINING_DEFAULTS.selectionSeedCount,
+                1,
+                100,
+            ),
+            validationSeedCount: readIntegerOption(
+                args,
+                "--validation-seeds",
+                TRAINING_DEFAULTS.validationSeedCount,
+                1,
+                100,
+            ),
+            testSeedCount: readIntegerOption(args, "--test-seeds", 2, 1, 100),
+            generations: readIntegerOption(
+                args,
+                "--generations",
+                TRAINING_DEFAULTS.generations,
+                0,
+                100,
+            ),
+            populationSize: readIntegerOption(
+                args,
+                "--population",
+                TRAINING_DEFAULTS.populationSize,
+                1,
+                100,
+            ),
+            profile: readProfileOption(args),
+            ...(getOptionalValue(args, "--evaluation-opponents") === undefined
+                ? {}
+                : {
+                      opponents: parseProfileList(
+                          getOptionalValue(args, "--evaluation-opponents")!,
+                      ),
+                  }),
+            ...(getOptionalValue(args, "--evaluation-engines") === undefined
+                ? {}
+                : {
+                      engines: readEvaluationEngines(args),
+                  }),
+            simulationRunner,
+        },
+        configuration,
+        board,
+    );
+    const output = getOptionalValue(args, "--output");
+    const outputPath = await writeNewJsonFile(
+        resolve(output ?? `simulation-results/evaluation-training-${report.id}.json`),
+        report,
+        output === undefined,
+    );
+    console.log(
+        `Optimisation d’évaluation ${report.id} terminée en ${(
+            performance.now() - startedAt
+        ).toFixed(0)} ms. Rapport : ${outputPath}`,
+    );
+}
+
+function readProfileOption(args: string[]) {
+    const profiles = parseProfileList(readOption(args, "--training-profiles", "balanced"));
+    if (profiles.length !== 1) {
+        throw new Error("L’optimisation d’évaluation accepte exactement un profil.");
+    }
+    return profiles[0]!;
+}
+
+function readEvaluationEngines(args: string[]): BotEngineType[] {
+    const values = (getOptionalValue(args, "--evaluation-engines") ?? "")
+        .split(",")
+        .map((value) => value.trim());
+    if (
+        values.length === 0 ||
+        values.some((value) => value !== "heuristic" && value !== "minimax" && value !== "hybrid")
+    ) {
+        throw new Error("--evaluation-engines attend heuristic, minimax ou hybrid.");
+    }
+    return values as BotEngineType[];
 }

@@ -2,6 +2,12 @@ import { isPlainRecord } from "../utils/guards";
 import type { GameConfiguration } from "./gameConfiguration";
 import type { CandidateDiversificationOptions } from "../simulation/strategicTypes";
 import {
+    DEFAULT_STRATEGIC_EVALUATION_WEIGHTS,
+    STRATEGIC_EVALUATION_COMPONENTS,
+    type StrategicEvaluationConfiguration,
+    type StrategicEvaluationWeights,
+} from "./ai";
+import {
     getSearchOptimizationMode,
     SEARCH_OPTIMIZATION_MODES,
     type SearchOptimizationMode,
@@ -36,6 +42,7 @@ export interface BotDecisionOptions {
     searchOptimizations?: Partial<SearchOptimizationOptions>;
     searchOptimizationMode?: SearchOptimizationMode;
     candidateDiversification?: Partial<CandidateDiversificationOptions>;
+    evaluationConfiguration?: StrategicEvaluationConfiguration;
 }
 
 const OPTION_KEYS = new Set([
@@ -64,6 +71,7 @@ const OPTION_KEYS = new Set([
     "searchOptimizations",
     "searchOptimizationMode",
     "candidateDiversification",
+    "evaluationConfiguration",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -84,12 +92,20 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                 "lateMoveReduction",
                 "equivalentActions",
                 "candidateDiversification",
+                "opponentModel",
             ]);
             if (
-                Object.entries(option).some(
-                    ([optimization, enabled]) =>
-                        !validKeys.has(optimization) || typeof enabled !== "boolean",
-                )
+                Object.entries(option).some(([optimization, enabled]) => {
+                    if (!validKeys.has(optimization)) return true;
+                    if (optimization === "opponentModel") {
+                        return (
+                            enabled !== "adversarial" &&
+                            enabled !== "probabilistic" &&
+                            enabled !== "robust"
+                        );
+                    }
+                    return typeof enabled !== "boolean";
+                })
             ) {
                 return null;
             }
@@ -139,6 +155,37 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                 ) {
                     return null;
                 }
+            }
+            continue;
+        }
+        if (key === "evaluationConfiguration") {
+            if (!isPlainRecord(option)) return null;
+            if (option.mode !== "historical" && option.mode !== "decomposed") return null;
+            if (!isPlainRecord(option.weights)) return null;
+            const weights = option.weights;
+            if (
+                Object.entries(weights).some(
+                    ([component, weight]) =>
+                        !STRATEGIC_EVALUATION_COMPONENTS.includes(
+                            component as (typeof STRATEGIC_EVALUATION_COMPONENTS)[number],
+                        ) ||
+                        typeof weight !== "number" ||
+                        !Number.isFinite(weight) ||
+                        weight < 0,
+                )
+            ) {
+                return null;
+            }
+            if (
+                !Array.isArray(option.enabledComponents) ||
+                option.enabledComponents.some(
+                    (component) =>
+                        !STRATEGIC_EVALUATION_COMPONENTS.includes(
+                            component as (typeof STRATEGIC_EVALUATION_COMPONENTS)[number],
+                        ),
+                )
+            ) {
+                return null;
             }
             continue;
         }
@@ -245,6 +292,23 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                   candidateDiversification:
                       value.candidateDiversification as Partial<CandidateDiversificationOptions>,
               }),
+        ...(value.evaluationConfiguration === undefined
+            ? {}
+            : {
+                  evaluationConfiguration: {
+                      mode: (value.evaluationConfiguration as StrategicEvaluationConfiguration)
+                          .mode,
+                      weights: {
+                          ...DEFAULT_STRATEGIC_EVALUATION_WEIGHTS,
+                          ...(value.evaluationConfiguration as StrategicEvaluationConfiguration)
+                              .weights,
+                      } as StrategicEvaluationWeights,
+                      enabledComponents: [
+                          ...(value.evaluationConfiguration as StrategicEvaluationConfiguration)
+                              .enabledComponents,
+                      ],
+                  },
+              }),
     };
 }
 
@@ -294,8 +358,12 @@ export function createBotDecisionSettings(
         quiescenceMaxDepth: options.quiescenceMaxDepth ?? 1,
         quiescenceNodeBudget: options.quiescenceNodeBudget ?? 40,
         searchOptimizations: options.searchOptimizationMode
-            ? getSearchOptimizationMode(options.searchOptimizationMode)
+            ? {
+                  ...getSearchOptimizationMode(options.searchOptimizationMode),
+                  ...options.searchOptimizations,
+              }
             : options.searchOptimizations,
         candidateDiversification: options.candidateDiversification,
+        evaluationConfiguration: options.evaluationConfiguration,
     };
 }

@@ -33,6 +33,7 @@ import {
     orderSearchCandidates,
     rememberCutoff,
     resolveSearchOptimizations,
+    evaluateOpponentResponses,
 } from "./searchOptimizations";
 
 export { applyStrategicAction } from "./strategicActions";
@@ -306,6 +307,8 @@ function searchTurn(
     );
     const equivalentStates = new Set<string>();
     let bestAction: string | undefined;
+    const modeledOpponent = !maximizing && budget.optimizations.opponentModel !== "adversarial";
+    const opponentResponses: { value: number; prior: number }[] = [];
     for (const [candidateIndex, candidate] of ordered.entries()) {
         if (budgetExhausted(budget)) {
             budget.interrupted = true;
@@ -399,13 +402,16 @@ function searchTurn(
             }
             alpha = Math.max(alpha, value);
         } else {
+            if (modeledOpponent) {
+                opponentResponses.push({ value: evaluated, prior: candidate.score });
+            }
             if (evaluated < value) {
                 value = evaluated;
                 bestAction = actionFingerprint(candidate.action);
             }
-            beta = Math.min(beta, value);
+            if (!modeledOpponent) beta = Math.min(beta, value);
         }
-        if (beta <= alpha) {
+        if (!modeledOpponent && beta <= alpha) {
             budget.pruned++;
             const fingerprint = actionFingerprint(candidate.action);
             if (budget.memory.killers.get(turnsRemaining)?.includes(fingerprint)) {
@@ -427,7 +433,14 @@ function searchTurn(
             beta,
             budget,
         );
-        value = maximizing ? Math.max(value, endTurnValue) : Math.min(value, endTurnValue);
+        if (modeledOpponent) {
+            opponentResponses.push({ value: endTurnValue, prior: 0 });
+        } else {
+            value = maximizing ? Math.max(value, endTurnValue) : Math.min(value, endTurnValue);
+        }
+    }
+    if (modeledOpponent && opponentResponses.length > 0) {
+        value = evaluateOpponentResponses(opponentResponses, budget.optimizations.opponentModel);
     }
     if (!budget.interrupted) {
         if (bestAction) budget.memory.principalVariation.set(nodeKey, bestAction);
@@ -609,6 +622,7 @@ export function chooseStrategicAction(
     }
 
     let selected: ScoredAction | null = candidates[0] ?? null;
+    let selectedSearchScore: number | undefined;
     let maxDepth = 0;
     const immediateWin = criticality?.immediateWinAvailable
         ? candidates.find(
@@ -690,6 +704,7 @@ export function chooseStrategicAction(
             }
             if (completed && iterationSelected) {
                 selected = iterationSelected;
+                selectedSearchScore = iterationScore;
                 budget.memory.principalVariation.set(
                     rootKey,
                     actionFingerprint(iterationSelected.action),
@@ -709,11 +724,45 @@ export function chooseStrategicAction(
         }
     }
 
+    const stats = context.state.statistics[player];
     if (engine === "heuristic") {
         const baseline = evaluateActionPotential(context.state, context.board, player, counters);
         if (selected === null || selected.score < baseline + 0.001) selected = null;
+    } else if (selected) {
+        const heuristic = candidates[0];
+        const comparison = (stats.engineDecisionComparisons ??= {
+            identicalToHeuristic: 0,
+            differentFromHeuristic: 0,
+            transitions: {},
+            immediateWinsMissed: 0,
+        });
+        if (
+            heuristic &&
+            actionFingerprint(selected.action) === actionFingerprint(heuristic.action)
+        ) {
+            comparison.identicalToHeuristic++;
+        } else if (heuristic) {
+            comparison.differentFromHeuristic++;
+            const transition = `${heuristic.action.type}->${selected.action.type}`;
+            comparison.transitions[transition] = (comparison.transitions[transition] ?? 0) + 1;
+            const immediateWinAvailable = candidates.some(
+                ({ action }) =>
+                    action.type === "attack" &&
+                    action.choice.features.baseDamage > 0 &&
+                    action.choice.features.baseDamage >= context.state.health[player === 1 ? 2 : 1],
+            );
+            if (
+                immediateWinAvailable &&
+                !(
+                    selected.action.type === "attack" &&
+                    selected.action.choice.features.baseDamage >=
+                        context.state.health[player === 1 ? 2 : 1]
+                )
+            ) {
+                comparison.immediateWinsMissed++;
+            }
+        }
     }
-    const stats = context.state.statistics[player];
     stats.searchDecisions += engine === "heuristic" ? 0 : 1;
     stats.positionsExplored += candidates.length;
     stats.branchesExplored += candidates.length;
@@ -802,6 +851,15 @@ export function chooseStrategicAction(
         startedAt,
         counters,
     );
-    recordDecision(context, candidates, selected, startedAt, counters, criticality, allocation);
+    recordDecision(
+        context,
+        candidates,
+        selected,
+        startedAt,
+        counters,
+        criticality,
+        allocation,
+        selectedSearchScore,
+    );
     return selected?.action ?? null;
 }

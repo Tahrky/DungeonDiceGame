@@ -11,6 +11,14 @@ export type * from "./types";
 export { analyzeMatchMonsters } from "./monsters";
 export { parseSimulationData } from "./parse";
 export { analyzeProfileData } from "./profiles";
+export {
+    analyzeEvaluationCalibration,
+    collectEvaluationCalibration,
+} from "./evaluationCalibration";
+export type {
+    EvaluationCalibrationMetrics,
+    EvaluationCalibrationPoint,
+} from "./evaluationCalibration";
 export { calculateWilsonInterval } from "../statistics";
 export type { OutcomeRate, WilsonInterval } from "../statistics";
 

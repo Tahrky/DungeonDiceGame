@@ -1,6 +1,7 @@
 import type { BotProfile, BotStrategyWeights, BotTactic } from "../botStrategy";
 import type { BoardDefinition } from "../boards";
 import type { DiceReserve, PlacedMonster, PlayerId, Position } from "../../types/GameTypes";
+import type { StrategicEvaluationConfiguration } from "./strategicEvaluation";
 
 export interface StrategicSnapshot {
     board: BoardDefinition;
@@ -14,6 +15,7 @@ export interface StrategicSnapshot {
     currentPlayer: PlayerId;
     turn: number;
     strategyWeights?: Readonly<BotStrategyWeights>;
+    evaluationConfiguration?: Readonly<StrategicEvaluationConfiguration>;
 }
 
 export interface RoleAssignment {

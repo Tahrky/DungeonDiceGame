@@ -12,7 +12,7 @@ import {
 } from "../game/monsterActions";
 import { getMonsterMovementCost, isMonsterAsleep } from "../game/statusEffects";
 import type { DiceSymbol, PlayerId } from "../types/GameTypes";
-import { evaluateStrategicState } from "../game/ai";
+import { evaluateStrategicState, evaluateStrategicStateDecomposed } from "../game/ai";
 import {
     getAvailableAttackChoices,
     getLegalAttackCosts,
@@ -341,7 +341,7 @@ export function evaluateActionPotential(
             return cached;
         }
         performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
-        const evaluated = calculateActionPotential(state, board, player);
+        const evaluated = calculateActionPotential(state, board, player, performance);
         if (performance.evaluationCache.size >= 512) {
             const oldest = performance.evaluationCache.keys().next().value;
             if (oldest !== undefined) performance.evaluationCache.delete(oldest);
@@ -355,7 +355,7 @@ export function evaluateActionPotential(
     if (performance) {
         performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
     }
-    const evaluated = calculateActionPotential(state, board, player);
+    const evaluated = calculateActionPotential(state, board, player, performance);
     if (performance) {
         performance.evaluations++;
         performance.evaluationTimeMs =
@@ -368,13 +368,25 @@ function calculateActionPotential(
     state: MatchState,
     board: BoardDefinition,
     player: PlayerId,
+    performance?: StrategicPerformanceCounters,
 ): number {
     const reserve = state.reserves[player];
     const invoked = getInvokedMonsterCount(state.monsters, player);
     let potential = reserve.invocation * 1.5 + reserve.attack * 1.25 + reserve.movement;
     if (reserve.invocation > 0) potential += reserve.invocation >= 3 ? 3 : 1;
     if (invoked === 0 && reserve.invocation > 0) potential += 2;
-    return evaluateStrategicState(createStrategicSnapshot(state, board, player)) + potential;
+    const snapshot = createStrategicSnapshot(state, board, player);
+    if (state.debug && performance && snapshot.evaluationConfiguration?.mode === "decomposed") {
+        performance.lastEvaluationBreakdown = evaluateStrategicStateDecomposed(
+            snapshot,
+            snapshot.evaluationConfiguration,
+        );
+        return performance.lastEvaluationBreakdown.total;
+    }
+    if (snapshot.evaluationConfiguration?.mode === "decomposed") {
+        return evaluateStrategicState(snapshot);
+    }
+    return evaluateStrategicState(snapshot) + potential;
 }
 
 export function scoreAction(

@@ -1,9 +1,5 @@
 import { getStartingPositions } from "../boards";
-import {
-    DEFAULT_BOT_STRATEGY_WEIGHTS,
-    type BotProfile,
-    type BotTactic,
-} from "../botStrategy";
+import { DEFAULT_BOT_STRATEGY_WEIGHTS, type BotProfile, type BotTactic } from "../botStrategy";
 import { getGridDistance, positionKey } from "../geometry";
 import { opposingPlayer } from "../matchRules";
 import type { DiceReserve, PlacedMonster } from "../../types/GameTypes";
@@ -11,6 +7,10 @@ import { getStrategicBoard, livingMonsters } from "./common";
 import { getOffenseValue, getSupportValue } from "./monsterValue";
 import { getRouteCoverage } from "./routeCoverage";
 import type { StrategicSnapshot } from "./types";
+import {
+    DEFAULT_STRATEGIC_EVALUATION_CONFIGURATION,
+    evaluateStrategicStateDecomposed,
+} from "./strategicEvaluation";
 
 const WIN_SCORE = 100_000;
 
@@ -68,6 +68,11 @@ function getTacticalScore(
 }
 
 export function evaluateStrategicState(snapshot: StrategicSnapshot): number {
+    const evaluation =
+        snapshot.evaluationConfiguration ?? DEFAULT_STRATEGIC_EVALUATION_CONFIGURATION;
+    if (evaluation.mode === "decomposed") {
+        return evaluateStrategicStateDecomposed(snapshot, evaluation).total;
+    }
     const player = snapshot.currentPlayer;
     const opponent = opposingPlayer(player);
     const ownBase = snapshot.health[player];

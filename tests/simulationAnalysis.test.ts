@@ -6,11 +6,36 @@ import {
     analyzeProfileData,
     analyzeSimulationData,
     calculateWilsonInterval,
+    analyzeEvaluationCalibration,
     parseSimulationData,
 } from "../src/simulation/analysis";
 import { runSimulations } from "../src/simulation/simulator";
 
 describe("analyse des résultats de simulation", () => {
+    it("mesure la cohérence directionnelle sans convertir un score en probabilité", () => {
+        const metrics = analyzeEvaluationCalibration([
+            {
+                matchId: 1,
+                player: 1,
+                turn: 1,
+                turnsRemaining: 2,
+                score: 20,
+                outcome: 1,
+            },
+            {
+                matchId: 2,
+                player: 1,
+                turn: 1,
+                turnsRemaining: 2,
+                score: -10,
+                outcome: 0,
+            },
+        ]);
+
+        expect(metrics.directionalAccuracy).toBe(1);
+        expect(metrics.pointBiserialCorrelation).toBeCloseTo(1);
+    });
+
     it("calcule un intervalle de Wilson et rejette les proportions impossibles", () => {
         const interval = calculateWilsonInterval(5, 10);
         expect(interval?.lowerBound).toBeCloseTo(0.2365895936, 8);

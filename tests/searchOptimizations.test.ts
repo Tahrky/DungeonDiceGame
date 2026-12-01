@@ -4,6 +4,7 @@ import {
     actionFingerprint,
     createSearchOptimizationMemory,
     getSearchOptimizationMode,
+    evaluateOpponentResponses,
     orderSearchCandidates,
     resolveSearchOptimizations,
 } from "../src/simulation/searchOptimizations";
@@ -64,6 +65,20 @@ describe("search optimizations", () => {
                 resolveSearchOptimizations({ killerMoves: true }),
             ),
         ).toEqual([legal]);
+    });
+
+    it("keeps adversarial, probabilistic and robust opponent models distinct", () => {
+        const responses = [
+            { value: -4, prior: 1 },
+            { value: 6, prior: 10 },
+            { value: 2, prior: 3 },
+        ];
+        expect(evaluateOpponentResponses(responses, "adversarial")).toBe(-4);
+        expect(evaluateOpponentResponses(responses, "probabilistic")).toBeGreaterThan(-4);
+        expect(evaluateOpponentResponses(responses, "robust")).toBeGreaterThan(-4);
+        expect(evaluateOpponentResponses(responses, "robust")).toBeLessThan(
+            evaluateOpponentResponses(responses, "probabilistic"),
+        );
     });
 
     it("provides independent benchmark modes", () => {

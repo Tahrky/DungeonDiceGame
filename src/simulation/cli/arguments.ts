@@ -10,6 +10,10 @@ import {
 } from "../types";
 import { ALL_WEIGHT_GROUPS, type BotWeightGroup, type TrainingMode } from "../training/versioning";
 import { SEARCH_OPTIMIZATION_MODES, type SearchOptimizationMode } from "../searchOptimizations";
+import {
+    DEFAULT_STRATEGIC_EVALUATION_WEIGHTS,
+    STRATEGIC_EVALUATION_COMPONENTS,
+} from "../../game/ai";
 
 const SIMULATION_OPTIONS = new Set([
     "--games",
@@ -50,6 +54,13 @@ const SIMULATION_OPTIONS = new Set([
     "--search-mode",
     "--cross-profile",
     "--train-bots",
+    "--train-evaluation",
+    "--test-seeds",
+    "--evaluation-opponents",
+    "--evaluation-engines",
+    "--experimental-evaluation",
+    "--experimental-evaluation-player",
+    "--opponent-model",
     "--training-profiles",
     "--training-seeds",
     "--validation-seeds",
@@ -216,6 +227,23 @@ export function parseSimulationArguments(
             : tournamentProfilesValue
               ? parseProfileList(tournamentProfilesValue)
               : undefined;
+    const experimentalPlayer = args.includes("--experimental-evaluation-player")
+        ? readIntegerOption(args, "--experimental-evaluation-player", 1, 1, 2)
+        : undefined;
+    const opponentModelValue = getOptionalValue(args, "--opponent-model");
+    if (
+        opponentModelValue !== undefined &&
+        opponentModelValue !== "adversarial" &&
+        opponentModelValue !== "probabilistic" &&
+        opponentModelValue !== "robust"
+    ) {
+        throw new Error("--opponent-model doit être adversarial, probabilistic ou robust.");
+    }
+    const experimentalEvaluation = {
+        mode: "decomposed" as const,
+        weights: { ...DEFAULT_STRATEGIC_EVALUATION_WEIGHTS },
+        enabledComponents: [...STRATEGIC_EVALUATION_COMPONENTS],
+    };
     const options: SimulationOptions = {
         games: readIntegerOption(args, "--games", SIMULATION_CLI_DEFAULTS.games, 1, 10000),
         seed: readIntegerOption(
@@ -252,6 +280,28 @@ export function parseSimulationArguments(
         ...(quiescenceNodeBudget === undefined ? {} : { quiescenceNodeBudget }),
         ...(tournamentProfiles === undefined ? {} : { tournamentProfiles }),
         debug: args.includes("--debug"),
+        ...(args.includes("--experimental-evaluation") && experimentalPlayer === undefined
+            ? {
+                  evaluationConfiguration: experimentalEvaluation,
+              }
+            : {}),
+        ...(experimentalPlayer === undefined
+            ? {}
+            : {
+                  playerOptions: {
+                      [experimentalPlayer]: {
+                          evaluationConfiguration: experimentalEvaluation,
+                      },
+                  },
+              }),
+        ...(opponentModelValue === undefined
+            ? {}
+            : {
+                  searchOptimizations: {
+                      opponentModel: opponentModelValue as
+                          "adversarial" | "probabilistic" | "robust",
+                  },
+              }),
         recordDecisionTraces: args.includes("--record-decisions"),
         measureTurnDurations: args.includes("--measure-turns"),
         lightweight: args.includes("--lightweight"),

@@ -78,6 +78,12 @@ export interface AnalyzablePlayerStats {
     effectiveBranchingFactor?: number;
     searchWorkUnits?: number;
     candidateCategoryCounts?: Record<string, number>;
+    engineDecisionComparisons?: {
+        identicalToHeuristic: number;
+        differentFromHeuristic: number;
+        transitions: Record<string, number>;
+        immediateWinsMissed: number;
+    };
     hashingTimeMs?: number;
     transpositionLookupTimeMs?: number;
     diversificationTimeMs?: number;
@@ -139,6 +145,7 @@ export interface AnalyzableMatch {
         player: PlayerId;
         action: "convert" | "summon" | "move" | "attack" | "endTurn";
         selectedIndex: number;
+        searchScore?: number;
         performance?: {
             candidateGenerated: number;
             candidateScored: number;

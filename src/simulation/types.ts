@@ -12,6 +12,8 @@ import type {
 
 import type { BotProfile, BotStrategyWeightMap, TacticalAttackValue } from "../game/botStrategy";
 import type { TrainingFingerprint } from "./training/versioning";
+import type { StrategicEvaluationBreakdown } from "../game/ai";
+import type { StrategicEvaluationConfiguration } from "../game/ai";
 
 export { BOT_PROFILES } from "../game/botStrategy";
 export type { BotProfile, BotStrategyWeightMap } from "../game/botStrategy";
@@ -40,6 +42,7 @@ export interface PlayerSimulationOptions {
     adaptiveBudgetEnabled?: boolean;
     maxAdaptiveNodeBudget?: number;
     reservedCriticalNodes?: number;
+    evaluationConfiguration?: StrategicEvaluationConfiguration;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {
@@ -171,6 +174,12 @@ export interface PlayerSimulationStats {
     effectiveBranchingFactor: number;
     searchWorkUnits: number;
     candidateCategoryCounts?: Record<string, number>;
+    engineDecisionComparisons?: {
+        identicalToHeuristic: number;
+        differentFromHeuristic: number;
+        transitions: Record<string, number>;
+        immediateWinsMissed: number;
+    };
     hashingTimeMs: number;
     transpositionLookupTimeMs: number;
     diversificationTimeMs: number;
@@ -265,6 +274,7 @@ export interface TacticalDecisionTrace {
         selectedIndex?: number;
     }>;
     selectedIndex: number;
+    searchScore?: number;
     performance?: StrategicDecisionPerformance;
     criticality?: "quiet" | "normal" | "high" | "critical";
     criticalityScore?: number;
@@ -299,6 +309,7 @@ export interface StrategicDecisionPerformance {
     transpositionLookupTimeMs: number;
     diversificationTimeMs: number;
     lateMoveTimeMs: number;
+    evaluationBreakdown?: StrategicEvaluationBreakdown;
 }
 
 export interface SimulationBatchResult {

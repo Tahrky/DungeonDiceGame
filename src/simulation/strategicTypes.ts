@@ -3,6 +3,7 @@ import type { GameConfiguration } from "../game/gameConfiguration";
 import type { Monster, PlayerId } from "../types/GameTypes";
 import type { BotAction } from "./botAction";
 import type { MatchState } from "./matchState";
+import type { StrategicEvaluationBreakdown } from "../game/ai";
 
 export type StrategicBotAction = Exclude<BotAction, { type: "roll" | "endTurn" }>;
 
@@ -57,6 +58,7 @@ export interface StrategicPerformanceCounters {
     transpositionLookupTimeMs?: number;
     diversificationTimeMs?: number;
     lateMoveTimeMs?: number;
+    lastEvaluationBreakdown?: StrategicEvaluationBreakdown;
 }
 
 export interface ScoredAction {

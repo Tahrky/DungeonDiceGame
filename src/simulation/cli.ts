@@ -14,7 +14,7 @@ import { BOT_PROFILES, type SimulationBatchResult } from "./types";
 import { formatElapsedDuration } from "./formatElapsedDuration";
 import { getOptionalValue, parseSimulationArguments } from "./cli/arguments";
 import { loadConfiguration, loadStrategyWeights, writeJsonFile } from "./cli/files";
-import { runBotTraining } from "./cli/training";
+import { runBotTraining, runEvaluationTraining } from "./cli/training";
 
 const HELP = `Simulateur Dungeon Dice (sans interface)
 
@@ -58,6 +58,13 @@ Options :
   --lightweight        Ne conserve pas l’historique détaillé
   --aggregate          Retourne uniquement des records compacts
   --train-bots         Ajuste hors ligne les poids stratégiques des profils
+  --train-evaluation   Optimise les composantes de l’évaluation expérimentale
+  --test-seeds <n>     Seeds finales indépendantes de l’optimisation
+  --evaluation-opponents Profils adverses, séparés par des virgules
+  --evaluation-engines Moteurs adverses : heuristic,minimax,hybrid
+  --experimental-evaluation Utilise les sept composantes d’évaluation
+  --experimental-evaluation-player <1|2> Applique l’évaluation à un joueur seulement
+  --opponent-model <mode> adversarial, probabilistic ou robust
   --training-profiles  Profils à entraîner, séparés par des virgules
   --training-mode <mode> Mode default, warmStart ou hybrid
   --previous-weights <fichier> Rapport de poids précédent à comparer ou reprendre
@@ -185,7 +192,15 @@ async function main(): Promise<void> {
         }
         const configurationFile = getOptionalValue(args, "--config");
         const { configuration, board } = await loadConfiguration(configurationFile);
-        if (args.includes("--train-bots")) {
+        if (args.includes("--train-evaluation")) {
+            await runEvaluationTraining(
+                args,
+                configuration,
+                board,
+                (options, runConfiguration, runBoard) =>
+                    getWorkerPool().run(options, runConfiguration, runBoard),
+            );
+        } else if (args.includes("--train-bots")) {
             await runBotTraining(
                 args,
                 configuration,

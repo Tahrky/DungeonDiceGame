@@ -10,6 +10,7 @@ export interface SearchOptimizationOptions {
     lateMoveReduction: boolean;
     equivalentActions: boolean;
     candidateDiversification: boolean;
+    opponentModel: "adversarial" | "probabilistic" | "robust";
 }
 
 export const DEFAULT_SEARCH_OPTIMIZATIONS: Readonly<SearchOptimizationOptions> = {
@@ -22,6 +23,7 @@ export const DEFAULT_SEARCH_OPTIMIZATIONS: Readonly<SearchOptimizationOptions> =
     lateMoveReduction: true,
     equivalentActions: true,
     candidateDiversification: false,
+    opponentModel: "adversarial",
 };
 
 export type SearchOptimizationMode =
@@ -64,6 +66,7 @@ export function getSearchOptimizationMode(mode: SearchOptimizationMode): SearchO
         lateMoveReduction: false,
         equivalentActions: false,
         candidateDiversification: false,
+        opponentModel: "adversarial",
     };
     switch (mode) {
         case "ordering":
@@ -110,6 +113,22 @@ export function getSearchOptimizationMode(mode: SearchOptimizationMode): SearchO
         case "reference":
             return disabled;
     }
+}
+
+export function evaluateOpponentResponses(
+    responses: readonly { value: number; prior: number }[],
+    model: SearchOptimizationOptions["opponentModel"],
+): number {
+    if (responses.length === 0) return 0;
+    const worst = Math.min(...responses.map(({ value }) => value));
+    if (model === "adversarial") return worst;
+    const maximum = Math.max(...responses.map(({ prior }) => prior));
+    const weights = responses.map(({ prior }) => Math.exp((prior - maximum) / 10));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const expected =
+        responses.reduce((sum, response, index) => sum + response.value * weights[index]!, 0) /
+        Math.max(total, 1);
+    return model === "probabilistic" ? expected : worst * 0.75 + expected * 0.25;
 }
 
 export interface SearchOptimizationMemory {

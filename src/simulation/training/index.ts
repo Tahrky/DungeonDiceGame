@@ -17,6 +17,8 @@ import {
 } from "./versioning";
 
 export { createTrainingSeedPartitions };
+export { trainEvaluationWeights } from "./evaluationTraining";
+export type { EvaluationTrainingOptions, EvaluationTrainingReport } from "./evaluationTraining";
 export type { StrategyTrainingOptions, StrategyTrainingReport, TrainedProfileReport };
 
 export async function trainBotStrategies(
