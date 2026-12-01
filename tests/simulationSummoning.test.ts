@@ -17,6 +17,7 @@ import {
     createSummonedMonsterCandidate,
     findBestSummonPlacementPair,
     findPlacement,
+    findSummonPlacementChoices,
 } from "../src/simulation/summonPlacement";
 import { getPlacementReplyPenalty } from "../src/simulation/placementReply";
 import { getAvailableAttackChoices } from "../src/simulation/combat/attackChoices";
@@ -77,6 +78,15 @@ function createMatchState(summonPlacementPairs: boolean): MatchState {
 }
 
 describe("invocations tactiques de simulation", () => {
+    it("préserve exactement l’ordre des meilleurs placements avec une sélection top-K", () => {
+        const state = createMatchState(false);
+        const board = createCustomBoard(9, 9);
+        const allPlacements = findSummonPlacementChoices(state, board, 1, Number.POSITIVE_INFINITY);
+        const topPlacements = findSummonPlacementChoices(state, board, 1, 3);
+
+        expect(topPlacements).toEqual(allPlacements.slice(0, 3));
+    });
+
     it("limite chaque type par joueur, même après élimination, sans payer une invocation interdite", () => {
         const board = createCustomBoard(9, 9);
         const configuration = getDefaultGameConfiguration();

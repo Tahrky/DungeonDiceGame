@@ -88,6 +88,8 @@ function isComparison(value: unknown): boolean {
                 (!isRecord(decision.searchSummary) ||
                     !isFiniteNumber(decision.searchSummary.nodes) ||
                     !isFiniteNumber(decision.searchSummary.depthReached) ||
+                    !isOptionalNumber(decision.searchSummary.nominalNodeBudget) ||
+                    !isOptionalNumber(decision.searchSummary.workBudget) ||
                     (decision.searchSummary.limitReason !== undefined &&
                         (typeof decision.searchSummary.limitReason !== "string" ||
                             !["nodes", "work", "time"].includes(decision.searchSummary.limitReason))))

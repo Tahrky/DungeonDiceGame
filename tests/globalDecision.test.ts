@@ -108,6 +108,25 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
         ).toContain("");
     });
 
+    describe("diagnostics de génération des candidats", () => {
+        it("compte les candidats bruts, validés et rejetés par catégorie en mode debug", () => {
+            const context = createContext("heuristic");
+            context.state.debug = true;
+            context.state.reserves[1].invocation = 2;
+
+            chooseStrategicAction(context, 1);
+
+            const counts = context.state.decisionTraces?.[0]?.performance?.candidateGeneration;
+            expect(counts).toBeDefined();
+            for (const category of Object.keys(counts?.raw ?? {})) {
+                expect(counts?.raw[category]).toBe(
+                    (counts?.validated[category] ?? 0) + (counts?.rejected[category] ?? 0),
+                );
+            }
+            expect(counts?.raw.summon).toBeGreaterThan(0);
+        });
+    });
+
     it("convertit uniquement pour débloquer une attaque utile", () => {
         const context = createContext(engine);
         context.configuration = { ...context.configuration, maxMonstersPerPlayer: 1 };
@@ -214,6 +233,22 @@ it("distingue les candidats écartés à la racine sans changer la décision", (
     const trace = traced.state.decisionTraces?.[0];
     if (trace?.searchScore !== undefined)
         expect(trace.principalVariation?.steps[0]?.action).toBe(decisionActionIdentity(selected));
+});
+
+it("limite les candidats des traces légères tout en gardant la décision choisie", () => {
+    const context = createContext("heuristic");
+    context.state.decisionTraceLevel = "light";
+    context.state.reserves[1].invocation = 3;
+
+    const selected = chooseStrategicAction(context, 1);
+    const trace = context.state.decisionTraces?.[0];
+
+    expect(trace?.candidates).toHaveLength(5);
+    expect(trace?.candidates.filter(({ selected: isSelected }) => isSelected)).toHaveLength(1);
+    expect(trace?.candidates.find(({ selected: isSelected }) => isSelected)?.actionType).toBe(
+        selected?.type,
+    );
+    expect(trace?.candidates.every(({ summary }) => Boolean(summary))).toBe(true);
 });
 
 it("n'altère jamais l'état réel pendant la génération ou la recherche", () => {
@@ -327,6 +362,9 @@ it("réduit le calcul des positions calmes mais réserve du budget aux situation
     expect(trace?.searchConfiguration?.maxDepth).toBe(1);
     expect(trace?.searchConfiguration?.branchWidth).toBe(2);
     expect(trace?.searchConfiguration?.nodeBudget).toBeLessThan(120);
+    expect(trace?.searchSummary?.nodeBudget).toBe(28);
+    expect(trace?.searchSummary?.nominalNodeBudget).toBe(120);
+    expect(trace?.searchSummary?.workBudget).toBe(28 * 64);
 });
 
 it("conserve la totalité de la distribution exacte des dés", () => {

@@ -58,7 +58,8 @@ export function getNodeSimulationWorkerCount(): number {
 }
 
 export class NodeSimulationWorkerPool {
-    private readonly slots: WorkerSlot[];
+    private readonly slots: WorkerSlot[] = [];
+    private readonly maxWorkers: number;
     private readonly queue: PendingTask[] = [];
     private nextTaskId = 1;
     private closed = false;
@@ -73,7 +74,11 @@ export class NodeSimulationWorkerPool {
             throw new RangeError("Le nombre de workers Node est invalide.");
         }
 
-        this.slots = Array.from({ length: workerCount }, () => {
+        this.maxWorkers = workerCount;
+    }
+
+    private ensureWorkerSlots(count: number): void {
+        while (this.slots.length < count) {
             const slot: WorkerSlot = { worker: new Worker(new URL(import.meta.url)) };
             slot.worker.on("message", (response: WorkerResponse) =>
                 this.handleResponse(slot, response),
@@ -86,8 +91,8 @@ export class NodeSimulationWorkerPool {
                     this.fail(new Error(`Un worker de simulation s’est arrêté (${code}).`));
                 }
             });
-            return slot;
-        });
+            this.slots.push(slot);
+        }
     }
 
     async run(
@@ -97,7 +102,8 @@ export class NodeSimulationWorkerPool {
         onProgress?: (completedMatches: number) => void,
     ): Promise<SimulationBatchResult> {
         this.ensureOpen();
-        const workerCount = Math.min(this.slots.length, options.games);
+        const workerCount = Math.min(this.maxWorkers, options.games);
+        this.ensureWorkerSlots(workerCount);
         const chunks = createSimulationChunks(options.games, workerCount);
         const progress = { completedMatches: 0 };
         const tasks = chunks.map(
@@ -139,6 +145,7 @@ export class NodeSimulationWorkerPool {
         const now = performance.now();
         return {
             workers: this.slots.length,
+            maxWorkers: this.maxWorkers,
             activeWorkers: this.slots.filter(({ currentTask }) => currentTask !== undefined).length,
             queuedTasks: this.queue.length,
             tasks: this.slots.flatMap(({ currentTask }) =>

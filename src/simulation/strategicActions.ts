@@ -103,12 +103,17 @@ function createSummonCandidates(
     if (getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer) {
         return [];
     }
+    const placementDiagnostics =
+        state.debug && context.performance
+            ? (context.performance.placementSearch ??= { tested: 0, legal: 0, deduplicated: 0 })
+            : undefined;
     const placements = findSummonPlacementChoices(
         state,
         board,
         player,
         allPlacements ? Infinity : undefined,
         allPlacements,
+        placementDiagnostics,
     );
     return deckMonsters[player].flatMap((monster) => {
         if (
@@ -267,10 +272,36 @@ function generateActions(
         physicalActionCache.delete(key);
         physicalActionCache.set(key, physical);
     }
-    return [
-        ...createConversionCandidates(context.state, player),
-        ...physical.filter((action) => canAffordPhysicalAction(context, player, action)),
-    ];
+    const conversions = createConversionCandidates(context.state, player);
+    const generationCounts =
+        context.state.debug && context.performance
+            ? (context.performance.candidateGeneration ??= {
+                  raw: {},
+                  validated: {},
+                  rejected: {},
+              })
+            : undefined;
+    if (!generationCounts) {
+        return [
+            ...conversions,
+            ...physical.filter((action) => canAffordPhysicalAction(context, player, action)),
+        ];
+    }
+    const actions = [...conversions];
+    for (const action of conversions) {
+        const category = getActionDiversityCategory(action, context, player);
+        generationCounts.raw[category] = (generationCounts.raw[category] ?? 0) + 1;
+        generationCounts.validated[category] = (generationCounts.validated[category] ?? 0) + 1;
+    }
+    for (const action of physical) {
+        const affordable = canAffordPhysicalAction(context, player, action);
+        const category = getActionDiversityCategory(action, context, player);
+        generationCounts.raw[category] = (generationCounts.raw[category] ?? 0) + 1;
+        const counts = affordable ? generationCounts.validated : generationCounts.rejected;
+        counts[category] = (counts[category] ?? 0) + 1;
+        if (affordable) actions.push(action);
+    }
+    return actions;
 }
 
 export function generateLegalStrategicActions(

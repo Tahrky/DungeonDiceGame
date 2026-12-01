@@ -129,6 +129,9 @@ describe("configuration centralisée", () => {
         expect(
             parseSimulationArguments(["--seed", "99"], getDefaultGameConfiguration()).options.seed,
         ).toBe(99);
+        expect(
+            parseSimulationArguments(["--workers", "2"], getDefaultGameConfiguration()).options,
+        ).not.toHaveProperty("workers");
     });
 
     it("masque uniquement les champs du joueur piloté par la recherche adaptative", () => {

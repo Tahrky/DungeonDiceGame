@@ -11,6 +11,7 @@ import {
     type PatternPlacement,
     type PlacementSearchOptions,
 } from "../game/placement";
+import type { PlacementSearchDiagnostics } from "../game/placementSearchContext";
 import type { Monster, PlayerId, PlacedMonster, Position } from "../types/GameTypes";
 import {
     chooseBotObjective,
@@ -274,31 +275,62 @@ export function findSummonPlacementChoices(
     player: PlayerId,
     limit = SUMMON_PAIR_PLACEMENT_CANDIDATES,
     allSpawnPositions = false,
+    diagnostics?: PlacementSearchDiagnostics,
 ): PatternPlacement[] {
     const context = createSummonSearchContext(state, board, player);
+    const searchOptions = diagnostics ? { ...context.options, diagnostics } : context.options;
     if (allSpawnPositions) {
-        return findValidPlacements(context.options).flatMap(({ cells }) =>
+        return findValidPlacements(searchOptions).flatMap(({ cells }) =>
             cells
                 .filter((position) => context.options.isPlacementAllowed?.(position, cells) ?? true)
                 .map((position) => ({ position, cells })),
         );
     }
     const { scoreSpawn, scorePlacement } = createPlacementScorer(state, board, player, context);
-    return findValidPlacements({ ...context.options, scoreSpawn })
-        .map((placement) => ({
-            ...placement,
-            score:
-                scorePlacement(placement.position, placement.cells) +
-                scoreSpawn(placement.position, placement.cells),
-        }))
-        .sort(
-            (first, second) =>
-                second.score - first.score ||
-                first.position.y - second.position.y ||
-                first.position.x - second.position.x,
-        )
-        .slice(0, limit)
-        .map(({ position, cells }) => ({ position, cells }));
+    const comparePlacements = (
+        first: PatternPlacement & { score: number },
+        second: PatternPlacement & { score: number },
+    ) =>
+        second.score - first.score ||
+        first.position.y - second.position.y ||
+        first.position.x - second.position.x;
+    const placements = findValidPlacements({ ...searchOptions, scoreSpawn });
+    const finiteLimit = Number.isFinite(limit) && limit >= 0 ? Math.trunc(limit) : undefined;
+
+    if (finiteLimit === undefined) {
+        return placements
+            .map((placement) => ({
+                ...placement,
+                score:
+                    scorePlacement(placement.position, placement.cells) +
+                    scoreSpawn(placement.position, placement.cells),
+            }))
+            .sort(comparePlacements)
+            .slice(0, limit)
+            .map(({ position, cells }) => ({ position, cells }));
+    }
+
+    const best: (PatternPlacement & { score: number })[] = [];
+    for (const placement of placements) {
+        const score =
+            scorePlacement(placement.position, placement.cells) +
+            scoreSpawn(placement.position, placement.cells);
+        const index = best.findIndex(
+            (current) =>
+                score > current.score ||
+                (score === current.score &&
+                    (placement.position.y < current.position.y ||
+                        (placement.position.y === current.position.y &&
+                            placement.position.x < current.position.x))),
+        );
+        if (index === -1) {
+            if (best.length < finiteLimit) best.push({ ...placement, score });
+        } else {
+            best.splice(index, 0, { ...placement, score });
+            if (best.length > finiteLimit) best.pop();
+        }
+    }
+    return best.map(({ position, cells }) => ({ position, cells }));
 }
 
 export function findBestSummonPlacementPair(

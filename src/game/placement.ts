@@ -81,7 +81,9 @@ export function findValidPlacements(
         createPlacementSearchContext(options),
         true,
         ({ position, cells }) => {
-            placements.set(cells.map(positionKey).sort().join(";"), { position, cells });
+            const key = cells.map(positionKey).sort().join(";");
+            if (placements.has(key) && options.diagnostics) options.diagnostics.deduplicated++;
+            placements.set(key, { position, cells });
             return false;
         },
     );
@@ -155,8 +157,11 @@ function visitPlacements(
     visit: (placement: ScoredPlacement) => boolean,
 ): void {
     for (const pattern of transformedPatterns) {
+        if (pattern.length !== 6 || !hasUniqueCells(pattern)) continue;
+
         for (const y of context.rows) {
             for (const x of context.columns) {
+                if (options.diagnostics) options.diagnostics.tested++;
                 const placement = scoreTransformedPatternPlacement(
                     pattern,
                     options,
@@ -165,7 +170,9 @@ function visitPlacements(
                     y,
                     firstValid,
                 );
-                if (placement && visit(placement)) return;
+                if (!placement) continue;
+                if (options.diagnostics) options.diagnostics.legal++;
+                if (visit(placement)) return;
             }
         }
     }
@@ -179,8 +186,6 @@ function scoreTransformedPatternPlacement(
     originY: number,
     firstValid: boolean,
 ): ScoredPlacement | null {
-    if (transformedPattern.length !== 6 || !hasUniqueCells(transformedPattern)) return null;
-
     let hasConnection = false;
     for (const offset of transformedPattern) {
         const x = originX + offset.x;

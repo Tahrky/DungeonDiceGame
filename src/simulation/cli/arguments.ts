@@ -18,6 +18,7 @@ import {
 
 const SIMULATION_OPTIONS = new Set([
     "--games",
+    "--workers",
     "--seed",
     "--max-turns",
     "--profile1",

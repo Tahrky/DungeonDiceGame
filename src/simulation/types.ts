@@ -328,6 +328,8 @@ export interface DecisionSearchSummary {
     workUnits: number;
     pruned: number;
     nodeBudget: number;
+    nominalNodeBudget?: number;
+    workBudget?: number;
     interrupted: boolean;
     limitReason?: "nodes" | "work" | "time";
     workBreakdown?: {
@@ -436,6 +438,16 @@ export interface StrategicDecisionPerformance {
     evaluationCacheHits: number;
     evaluationCacheMisses: number;
     candidateCategories: Record<string, number>;
+    candidateGeneration?: {
+        raw: Record<string, number>;
+        validated: Record<string, number>;
+        rejected: Record<string, number>;
+    };
+    placementSearch?: {
+        tested: number;
+        legal: number;
+        deduplicated: number;
+    };
     hashingTimeMs: number;
     transpositionLookupTimeMs: number;
     diversificationTimeMs: number;

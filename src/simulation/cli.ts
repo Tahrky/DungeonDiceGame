@@ -3,8 +3,16 @@ import { resolve } from "node:path";
 import { isMainThread } from "node:worker_threads";
 import type { BoardDefinition } from "../game/boards";
 import type { GameConfiguration } from "../game/gameConfiguration";
-import { createAITournamentPairs, createCrossProfilePairs } from "./workerPool";
-import { NodeSimulationWorkerPool, startNodeSimulationWorker } from "./nodeWorkerPool";
+import {
+    createAITournamentPairs,
+    createCrossProfilePairs,
+    MAX_SIMULATION_WORKERS,
+} from "./workerPool";
+import {
+    getNodeSimulationWorkerCount,
+    NodeSimulationWorkerPool,
+    startNodeSimulationWorker,
+} from "./nodeWorkerPool";
 import {
     SIMULATION_CLI_DEFAULTS,
     SIMULATION_DEFAULTS,
@@ -12,7 +20,11 @@ import {
 } from "../data/configuration";
 import { BOT_PROFILES, type SimulationBatchResult } from "./types";
 import { formatElapsedDuration } from "./formatElapsedDuration";
-import { getOptionalValue, parseSimulationArguments } from "./cli/arguments";
+import {
+    getOptionalValue,
+    parseSimulationArguments,
+    readIntegerOption,
+} from "./cli/arguments";
 import { loadConfiguration, loadStrategyWeights, writeJsonFile } from "./cli/files";
 import { runBotTraining, runEvaluationTraining } from "./cli/training";
 
@@ -25,6 +37,7 @@ Options :
   --games <n>          Nombre de matchs (défaut : ${SIMULATION_CLI_DEFAULTS.games})
   --seed <n>           Graine aléatoire reproductible (défaut : ${SIMULATION_DEFAULTS.seed ?? "heure courante"})
   --max-turns <n>      Limite de tours par match (défaut : ${SIMULATION_DEFAULTS.maxTurns})
+  --workers <n>        Workers de simulation (1–${MAX_SIMULATION_WORKERS}, défaut : auto)
   --profile1 <profil>  Profil du joueur 1 (défaut : ${SIMULATION_CLI_DEFAULTS.profile})
   --profile2 <profil>  Profil du joueur 2 (défaut : ${SIMULATION_CLI_DEFAULTS.profile})
   --deck1 <ids>        Deck J1 (ids séparés par des virgules)
@@ -181,8 +194,9 @@ async function runSimulation(
 
 async function main(): Promise<void> {
     let workerPool: NodeSimulationWorkerPool | undefined;
+    let workerCount = getNodeSimulationWorkerCount();
     const getWorkerPool = () => {
-        workerPool ??= new NodeSimulationWorkerPool();
+        workerPool ??= new NodeSimulationWorkerPool(workerCount);
         return workerPool;
     };
 
@@ -191,6 +205,15 @@ async function main(): Promise<void> {
         if (args.includes("--help")) {
             console.log(HELP);
             return;
+        }
+        if (args.some((argument) => argument === "--workers" || argument.startsWith("--workers="))) {
+            workerCount = readIntegerOption(
+                args,
+                "--workers",
+                workerCount,
+                1,
+                MAX_SIMULATION_WORKERS,
+            );
         }
         const configurationFile = getOptionalValue(args, "--config");
         const { configuration, board } = await loadConfiguration(configurationFile);

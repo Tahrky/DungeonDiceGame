@@ -8,13 +8,25 @@ import {
     CROSS_PROFILE_MATCHUP_COUNT,
     getSimulationWorkerCount,
     mergeSimulationResults,
+    MAX_SIMULATION_WORKERS,
 } from "../src/simulation/workerPool";
+import { NodeSimulationWorkerPool } from "../src/simulation/nodeWorkerPool";
 
 describe("pool de workers de simulation", () => {
     it("borne le nombre de workers au matériel, au maximum et au nombre de matchs", () => {
         expect(getSimulationWorkerCount(10, 8)).toBe(4);
         expect(getSimulationWorkerCount(2, 8)).toBe(2);
         expect(getSimulationWorkerCount(10, 1)).toBe(1);
+    });
+
+    it("crée les workers Node seulement à la demande", async () => {
+        const pool = new NodeSimulationWorkerPool(4);
+        expect(pool.getDiagnostics()).toMatchObject({
+            workers: 0,
+            maxWorkers: MAX_SIMULATION_WORKERS,
+            activeWorkers: 0,
+        });
+        await pool.close();
     });
 
     it("partitionne tous les matchs en lots contigus sans chevauchement", () => {

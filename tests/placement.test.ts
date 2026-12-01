@@ -98,6 +98,44 @@ function findReferencePlacement(
 }
 
 describe("patrons de placement", () => {
+    it("compte les poses testées, légales et éliminées lors de la déduplication", () => {
+        const diagnostics = { tested: 0, legal: 0, deduplicated: 0 };
+        const pattern = PLACEMENT_PATTERNS[0]!;
+        const placements = findValidPlacements({
+            patterns: [pattern, pattern],
+            boardWidth: 9,
+            boardHeight: 9,
+            start: { x: 0, y: 4 },
+            occupiedCells: [{ x: 0, y: 4 }],
+            connectedCells: [{ x: 0, y: 4 }],
+            diagnostics,
+        });
+
+        expect(diagnostics.tested).toBeGreaterThanOrEqual(diagnostics.legal);
+        expect(diagnostics.deduplicated).toBeGreaterThan(0);
+        expect(diagnostics.legal - diagnostics.deduplicated).toBe(placements.length);
+    });
+
+    it("ignore une forme avec des cases dupliquées avant de chercher les poses", () => {
+        const placement = findValidPlacement({
+            patterns: [[
+                { x: 0, y: 0 },
+                { x: 1, y: 0 },
+                { x: 0, y: 1 },
+                { x: 1, y: 1 },
+                { x: 2, y: 0 },
+                { x: 0, y: 0 },
+            ]],
+            boardWidth: 10,
+            boardHeight: 10,
+            start: { x: 2, y: 2 },
+            occupiedCells: [],
+            connectedCells: [{ x: 2, y: 2 }],
+        });
+
+        expect(placement).toBeNull();
+    });
+
     it("contient onze formes distinctes de six cases connectées", () => {
         expect(PLACEMENT_PATTERNS).toHaveLength(11);
 

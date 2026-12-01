@@ -4,17 +4,30 @@ import type { Monster, PlayerId } from "../types/GameTypes";
 import type { BotAction } from "./botAction";
 import type { MatchState } from "./matchState";
 import type { StrategicEvaluationBreakdown } from "../game/ai";
+import type { PlacementSearchDiagnostics } from "../game/placementSearchContext";
 
 export type StrategicBotAction = Exclude<BotAction, { type: "roll" | "endTurn" }>;
+
+export type StrategicCandidateCategory =
+    | "defense"
+    | "tactical"
+    | "attack"
+    | "movement"
+    | "summon"
+    | "convert";
+
+export interface CandidateGenerationCounts {
+    raw: Partial<Record<StrategicCandidateCategory, number>>;
+    validated: Partial<Record<StrategicCandidateCategory, number>>;
+    rejected: Partial<Record<StrategicCandidateCategory, number>>;
+}
 
 export interface CandidateDiversificationOptions {
     enabled: boolean;
     minCategories: number;
     maxCandidatesPerCategory: number;
     protectTacticalActions: boolean;
-    categoryPriority: readonly (
-        "defense" | "tactical" | "attack" | "movement" | "summon" | "convert"
-    )[];
+    categoryPriority: readonly StrategicCandidateCategory[];
 }
 
 export const DEFAULT_CANDIDATE_DIVERSIFICATION: Readonly<CandidateDiversificationOptions> = {
@@ -61,6 +74,8 @@ export interface StrategicPerformanceCounters {
     evaluationCacheHits?: number;
     evaluationCacheMisses?: number;
     candidateCategories?: Record<string, number>;
+    candidateGeneration?: CandidateGenerationCounts;
+    placementSearch?: PlacementSearchDiagnostics;
     hashingTimeMs?: number;
     transpositionLookupTimeMs?: number;
     diversificationTimeMs?: number;

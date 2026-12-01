@@ -11,6 +11,8 @@ import type { RootSearchStatus } from "./decisionRootSearch";
 import { getActionDiversityCategory } from "./strategicActions";
 import { EVALUATION_VERSION, RULES_ENGINE_VERSION, SIMULATOR_VERSION } from "./training/versioning";
 
+const LIGHT_TRACE_CANDIDATE_LIMIT = 5;
+
 export function createDecisionSnapshot(
     context: StrategicDecisionContext,
 ): DecisionTraceSnapshot | undefined {
@@ -172,6 +174,23 @@ export function recordDecision(
     const state = context.state;
     if (!state.decisionTraces) return;
     const candidateSearchScores = searchScores;
+    const selectedCandidateIndex = selected
+        ? candidates.findIndex(({ action }) => action === selected.action)
+        : -1;
+    const tracedCandidates =
+        state.decisionTraceLevel === "light" && candidates.length > LIGHT_TRACE_CANDIDATE_LIMIT
+            ? [
+                  ...candidates.slice(
+                      0,
+                      selectedCandidateIndex >= LIGHT_TRACE_CANDIDATE_LIMIT
+                          ? LIGHT_TRACE_CANDIDATE_LIMIT - 1
+                          : LIGHT_TRACE_CANDIDATE_LIMIT,
+                  ).map((candidate, index) => ({ candidate, index })),
+                  ...(selectedCandidateIndex >= LIGHT_TRACE_CANDIDATE_LIMIT
+                      ? [{ candidate: candidates[selectedCandidateIndex]!, index: selectedCandidateIndex }]
+                      : []),
+              ]
+            : candidates.map((candidate, index) => ({ candidate, index }));
     state.decisionTraces.push({
         schemaVersion: 2,
         turn: state.turn,
@@ -187,7 +206,7 @@ export function recordDecision(
                   searchConfiguration: allocation,
               }
             : {}),
-        candidates: candidates.map(({ action, score }, selectedIndex) => ({
+        candidates: tracedCandidates.map(({ candidate: { action, score }, index }) => ({
             attackerMonsterId: action.type === "attack" ? action.choice.attackerId : "",
             attackIndex: action.type === "attack" ? action.choice.attackIndex : -1,
             target:
@@ -221,10 +240,10 @@ export function recordDecision(
             ...(rootSearchStatuses?.has(action)
                 ? { rootSearchStatus: rootSearchStatuses.get(action) }
                 : {}),
-            rank: selectedIndex + 1,
+            rank: index + 1,
             selected: selected?.action === action,
             summary: describeAction(action),
-            selectedIndex,
+            selectedIndex: index,
             ...(state.decisionTraceLevel === "detailed" || state.decisionTraceLevel === "full"
                 ? { action: structuredClone(action) }
                 : {}),
@@ -251,6 +270,12 @@ export function recordDecision(
                       evaluationCacheHits: counters.evaluationCacheHits ?? 0,
                       evaluationCacheMisses: counters.evaluationCacheMisses ?? 0,
                       candidateCategories: counters.candidateCategories ?? {},
+                      ...(counters.candidateGeneration
+                          ? { candidateGeneration: counters.candidateGeneration }
+                          : {}),
+                      ...(counters.placementSearch
+                          ? { placementSearch: counters.placementSearch }
+                          : {}),
                       hashingTimeMs: counters.hashingTimeMs ?? 0,
                       transpositionLookupTimeMs: counters.transpositionLookupTimeMs ?? 0,
                       diversificationTimeMs: counters.diversificationTimeMs ?? 0,

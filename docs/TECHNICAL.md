@@ -243,6 +243,54 @@ six confrontations obligatoires et alterne les positions de départ. Les options
 Chaque match conserve son historique détaillé; l’interface et la CLI exportent ainsi le même
 format de résultats.
 
+### Profilage et coûts de recherche (Phase 8)
+
+Un benchmark exploratoire apparié a utilisé la seed `872041`, les deux profils `balanced`, un
+budget de 72 nœuds, une profondeur maximale de 2, une largeur de 3, quatre tours au plus et deux
+répétitions d’un match par moteur et par niveau de trace. Les temps ci-dessous sont les moyennes
+des deux durées brutes; les échantillons sont trop courts pour des conclusions robustes.
+
+| Moteur / trace | Avant la limite des traces | Après | Variation |
+| --- | ---: | ---: | ---: |
+| Heuristic / légère | 356 ms | 221 ms | −38 % |
+| Heuristic / complète | 472 ms | 236 ms | −50 % |
+| Minimax / légère | 3 934 ms | 3 854 ms | −2 % |
+| Hybrid / légère | 5 100 ms | 5 209 ms | +2 % |
+
+Le mode `production` désactive les mesures de debug, contrairement aux modes diagnostiques; les
+comparaisons ne sont donc valables qu’entre niveaux mesurés dans les mêmes conditions.
+
+La trace légère conserve au plus cinq candidats, tout en gardant l’action choisie. Le signal de
+gain est net sur Heuristic, mais pas mesurable sur Minimax ou Hybrid avec deux répétitions. Les
+comptes de décisions, nœuds et work units restent identiques entre niveaux de trace pour un moteur :
+la réduction de trace diminue le diagnostic, pas le travail de recherche. Le niveau `full` était
+effectivement complet dans cette expérience, qui ne lançait qu’un match à la fois.
+
+Pour le même match court, les work units se décomposent ainsi :
+
+| Moteur | Work units | Candidats générés | Candidats scorés (2 WU chacun) | États clonés | Évaluations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Heuristic | 1 024 | 212 | 402 | 201 | 209 |
+| Minimax | 33 037 | 25 269 | 358 | 5 102 | 2 308 |
+| Hybrid | 29 956 | 22 711 | 278 | 4 728 | 2 239 |
+
+La formule est `candidats générés + 2 × candidats scorés + états clonés + évaluations`. Dans cet
+échantillon, les 3 081 work units supplémentaires de Minimax par rapport à Hybrid proviennent
+principalement des candidats générés (+2 558 WU), puis des états clonés (+374 WU). Cela décrit ce
+scénario, pas une constante entre moteurs ou positions.
+
+Le profil CPU V8, agrégé sur les moteurs et modes de trace, place l’énumération/validation des
+poses en tête (`scoreTransformedPatternPlacement` : 13 394 échantillons sur 68 789 avant
+l’optimisation). La validation de forme invariante a été déplacée hors de la boucle sur les poses;
+les échantillons dans `hasUniqueCells` sont passés de 258 à 26 dans le profil suivant, sans gain de
+temps mural isolable dans ces petits benchmarks. `cloneMatchState` représente moins de 1 % des
+échantillons initiaux; son clonage n’a donc pas été modifié.
+
+Les traces affichent maintenant séparément le budget nominal, le budget de nœuds alloué à la
+décision, le plafond de travail, la criticité et la cause d’interruption. Un budget adaptatif plus
+petit que le réglage nominal est une allocation effective, et non une recherche ayant
+nécessairement épuisé son budget.
+
 Le réglage hors ligne explore les multiplicateurs des heuristiques de combat, d’économie, de
 placement et de déplacement. Il ne modifie ni les règles ni les options légales. Le score vaut une
 victoire = 1, une nulle = 0,5 et une défaite = 0; les rapports incluent aussi les métriques
@@ -291,6 +339,53 @@ du choix. Cette instrumentation est désactivée par défaut.
 Lorsqu’une règle, une donnée de gameplay ou une méthode d’évaluation change, incrémenter la
 constante de version correspondante dans `src/simulation/training/versioning.ts`. Les éléments
 cosmétiques des monstres et l’identifiant du plateau sont volontairement exclus des empreintes.
+
+### Débit des simulations (Phase 9)
+
+La sélection des trois meilleurs placements conserve le tri de référence et son départage par
+coordonnées, sans changer l’ensemble des actions légales. Le test différentiel compare le top-K au
+tri complet. Les transformations de motifs restent en cache; le profil précédent attribuait moins
+de 1 % des échantillons à `cloneMatchState`, donc aucun changement de clonage ou de transition
+n’est justifié par ces mesures.
+
+Un benchmark apparié a lancé quatre matchs jusqu’à quatre tours, seed `872041`, profils `balanced`,
+budget de 72 nœuds, profondeur 2 et largeur 3. Chaque configuration a été répétée trois fois après
+un court échauffement des workers; le tableau rapporte la médiane de durée et le débit correspondant.
+
+| Moteur | 1 worker | 2 workers | 4 workers | Accélération à 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Heuristic | 790 ms · 5,06 matchs/s | 832 ms · 4,81 matchs/s | 486 ms · 8,23 matchs/s | 1,63× |
+| Minimax | 23 280 ms · 0,17 matchs/s | 14 876 ms · 0,27 matchs/s | 7 943 ms · 0,50 matchs/s | 2,93× |
+| Hybrid | 29 643 ms · 0,13 matchs/s | 20 150 ms · 0,20 matchs/s | 10 344 ms · 0,39 matchs/s | 2,87× |
+
+Minimax et Hybrid gagnent respectivement environ 57 % et 47 % de débit à deux workers, puis
+atteignent près de 2,9× à quatre. Le signal Heuristic est trop bruité sur des campagnes de moins
+d’une seconde pour attribuer le gain à la parallélisation. Le pic RSS observé sur le processus
+complet était de 877 Mo avec quatre workers; comme les configurations ont été enchaînées dans le
+même processus, ce pic n’est pas une mesure comparative fiable de chaque moteur.
+
+La CLI accepte `--workers 1..4`; sans option, elle conserve le plafond automatique déterminé par le
+matériel. Les workers Node sont créés à la demande et les résultats parallèles gardent les mêmes
+seeds, identifiants et ordre que l’exécution séquentielle. Un contrôle dédié, à quatre matchs et un
+tour par moteur, compare les résultats complets de ces deux chemins pour les trois moteurs.
+
+En mode debug, les traces donnent par catégorie le nombre de candidats bruts, validés et rejetés.
+Les conversions légales sont comptées comme brutes et validées; les actions physiques sont
+générées avec réserves détendues, puis validées selon leur coût, les rejets étant les actions
+impayables. La recherche de placements compte les poses testées, légales avant déduplication et
+les doublons éliminés. Cette instrumentation numérique n’est pas exécutée en production.
+
+Sur cinq répétitions appariées, les mesures top-K étaient :
+
+| Moteur | Durée médiane avant → après | Génération d’actions avant → après | Nœuds et work units |
+| --- | ---: | ---: | --- |
+| Heuristic | 195 → 181 ms | 156,8 → 142,3 ms | identiques |
+| Minimax | 3 399 → 3 419 ms | 3 022,7 → 3 001,5 ms | identiques |
+| Hybrid | 4 584,2 → 4 514,4 ms | 4 225,5 → 4 127,4 ms | identiques |
+
+Le gain global n’est donc net qu’en Heuristic; la variation est dans le bruit pour Minimax et Hybrid.
+Cette optimisation reste un gain local et non une accélération générale. Les actions, budgets
+stratégiques et décisions restent inchangés.
 
 ### Analyse des routes et coordination défensive
 

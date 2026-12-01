@@ -1,5 +1,11 @@
 import type { Position } from "../types/GameTypes";
 
+export interface PlacementSearchDiagnostics {
+    tested: number;
+    legal: number;
+    deduplicated: number;
+}
+
 export interface PlacementSearchOptions {
     readonly patterns: readonly (readonly Position[])[];
     readonly boardWidth: number;
@@ -13,6 +19,7 @@ export interface PlacementSearchOptions {
     readonly isFootprintAllowed?: (cells: readonly Position[]) => boolean;
     readonly scoreSpawn?: (position: Position, cells: readonly Position[]) => number;
     readonly scorePlacement?: (position: Position, cells: readonly Position[]) => number;
+    readonly diagnostics?: PlacementSearchDiagnostics;
 }
 
 export interface PlacementSearchContext {

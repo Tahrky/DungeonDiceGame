@@ -967,6 +967,8 @@ export function chooseStrategicAction(
             workUnits: budget.workUnits,
             pruned: budget.pruned,
             nodeBudget: budget.nodeLimit,
+            nominalNodeBudget: nominalConfig.nodeBudget,
+            workBudget: budget.workLimit,
             interrupted: budget.interrupted,
             ...(budget.limitReason === undefined ? {} : { limitReason: budget.limitReason }),
             ...(context.state.decisionTraceLevel === "detailed" ||

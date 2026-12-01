@@ -25,15 +25,49 @@ export function DecisionTraceDetails({
                 <p className="simulation-description">
                     {trace.performance.evaluations} évaluations ·{" "}
                     {trace.performance.searchTimeMs.toFixed(1)} ms · profondeur{" "}
-                    {trace.searchConfiguration?.maxDepth ?? "—"}
+                    {trace.searchConfiguration?.maxDepth ?? "—"} · largeur{" "}
+                    {trace.searchConfiguration?.branchWidth ?? "—"}
+                </p>
+            )}
+            {trace.performance?.candidateGeneration &&
+                Object.keys(trace.performance.candidateGeneration.raw).length > 0 && (
+                    <p className="simulation-description">
+                        {Object.entries(trace.performance.candidateGeneration.raw)
+                            .map(
+                                ([category, raw]) =>
+                                    `${category} : ${raw} bruts, ${trace.performance?.candidateGeneration?.validated[category] ?? 0} validés, ${trace.performance?.candidateGeneration?.rejected[category] ?? 0} rejetés`,
+                            )
+                            .join(" · ")}
+                    </p>
+                )}
+            {trace.performance?.placementSearch && (
+                <p className="simulation-description">
+                    Placements : {trace.performance.placementSearch.tested} testés,{" "}
+                    {trace.performance.placementSearch.legal} légaux,{" "}
+                    {trace.performance.placementSearch.deduplicated} doublons éliminés
                 </p>
             )}
             {trace.searchSummary && (
                 <p className="simulation-description">
                     {trace.searchSummary.nodes} nœuds · {trace.searchSummary.workUnits} work units ·
-                    profondeur atteinte {trace.searchSummary.depthReached} · budget{" "}
-                    {trace.searchSummary.nodeBudget}
-                    {trace.searchSummary.interrupted ? " · recherche interrompue" : ""}
+                    profondeur atteinte {trace.searchSummary.depthReached}
+                    {trace.searchConfiguration
+                        ? ` · budget alloué à cette décision ${trace.searchSummary.nodeBudget} nœuds (nominal ${trace.searchSummary.nominalNodeBudget ?? "—"})`
+                        : ""}
+                    {trace.searchConfiguration && trace.searchSummary.workBudget !== undefined
+                        ? ` · plafond de travail ${trace.searchSummary.workBudget} WU`
+                        : ""}
+                    {trace.searchConfiguration?.timeBudgetMs !== undefined
+                        ? ` · plafond temporel ${trace.searchConfiguration.timeBudgetMs} ms`
+                        : ""}
+                    {!trace.searchConfiguration
+                        ? ` · budget de nœuds non consommé (${trace.searchSummary.nodeBudget} configurés)`
+                        : ""}
+                    {trace.criticality ? ` · criticité ${trace.criticality}` : ""}
+                    {trace.searchSummary.interrupted ? " · budget épuisé" : ""}
+                    {trace.searchSummary.limitReason
+                        ? ` (${trace.searchSummary.limitReason})`
+                        : ""}
                 </p>
             )}
             {trace.principalVariation && (
