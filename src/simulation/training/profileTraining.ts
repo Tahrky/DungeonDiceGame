@@ -184,7 +184,7 @@ export async function trainProfile(
         );
     }
 
-    const evaluateOn =
+    const evaluateFullGames =
         (seeds: readonly number[]): Evaluate =>
         (weights) =>
             evaluateWeights(
@@ -196,8 +196,13 @@ export async function trainProfile(
                 board,
                 options.simulationRunner,
             );
+    const scenarioEvaluator = options.scenarioEvaluator;
+    const evaluateOn = (seeds: readonly number[]): Evaluate =>
+        scenarioEvaluator
+            ? (weights) => scenarioEvaluator(profile, weights, seeds)
+            : evaluateFullGames(seeds);
     const evaluateTraining = memoize(evaluateOn(partitions.trainingSeeds));
-    const evaluateValidation = memoize(evaluateOn(partitions.validationSeeds));
+    const evaluateValidation = memoize(evaluateFullGames(partitions.validationSeeds));
 
     const defaults = { ...DEFAULT_BOT_STRATEGY_WEIGHTS };
     const random = createSeededRandom((options.seed ^ BOT_PROFILES.indexOf(profile)) >>> 0);

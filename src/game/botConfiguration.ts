@@ -187,6 +187,31 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             ) {
                 return null;
             }
+            if (
+                option.contextFeatures !== undefined &&
+                (!isPlainRecord(option.contextFeatures) ||
+                    Object.entries(option.contextFeatures).some(
+                        ([feature, enabled]) =>
+                            ![
+                                "territory",
+                                "roles",
+                                "synergies",
+                                "nonLinearBase",
+                                "contextualRisk",
+                                "endgameAcceleration",
+                            ].includes(feature) || typeof enabled !== "boolean",
+                    ))
+            ) {
+                return null;
+            }
+            if (
+                option.contextCacheMode !== undefined &&
+                option.contextCacheMode !== "off" &&
+                option.contextCacheMode !== "on" &&
+                option.contextCacheMode !== "verify"
+            ) {
+                return null;
+            }
             continue;
         }
         if (key === "engine1" || key === "engine2") {
@@ -307,6 +332,24 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                           ...(value.evaluationConfiguration as StrategicEvaluationConfiguration)
                               .enabledComponents,
                       ],
+                      ...((value.evaluationConfiguration as StrategicEvaluationConfiguration)
+                          .contextFeatures
+                          ? {
+                                contextFeatures: {
+                                    ...(
+                                        value.evaluationConfiguration as StrategicEvaluationConfiguration
+                                    ).contextFeatures!,
+                                },
+                            }
+                          : {}),
+                      ...((value.evaluationConfiguration as StrategicEvaluationConfiguration)
+                          .contextCacheMode
+                          ? {
+                                contextCacheMode: (
+                                    value.evaluationConfiguration as StrategicEvaluationConfiguration
+                                ).contextCacheMode,
+                            }
+                          : {}),
                   },
               }),
     };

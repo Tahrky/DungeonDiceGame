@@ -1,9 +1,10 @@
 const DATABASE_NAME = "dungeon-dice-recovery";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 export const GAME_SESSION_STORE = "game-sessions";
 export const SIMULATION_RUN_STORE = "simulation-runs";
 export const SIMULATION_CHUNK_STORE = "simulation-chunks";
+export const DECISION_SCENARIO_STORE = "decision-scenarios";
 export const RECORD_VERSION = 1;
 
 interface TransactionMessages {
@@ -30,6 +31,9 @@ function openDatabase(): Promise<IDBDatabase> {
             for (const store of [GAME_SESSION_STORE, SIMULATION_RUN_STORE]) {
                 if (!database.objectStoreNames.contains(store)) {
                     database.createObjectStore(store, { keyPath: "sessionId" });
+                }
+                if (!database.objectStoreNames.contains(DECISION_SCENARIO_STORE)) {
+                    database.createObjectStore(DECISION_SCENARIO_STORE, { keyPath: "id" });
                 }
             }
             if (!database.objectStoreNames.contains(SIMULATION_CHUNK_STORE)) {
@@ -110,7 +114,12 @@ export async function deleteRecord(storeName: string, key: IDBValidKey): Promise
 }
 
 export async function clearAllRecoveryData(): Promise<void> {
-    const stores = [GAME_SESSION_STORE, SIMULATION_RUN_STORE, SIMULATION_CHUNK_STORE];
+    const stores = [
+        GAME_SESSION_STORE,
+        SIMULATION_RUN_STORE,
+        SIMULATION_CHUNK_STORE,
+        DECISION_SCENARIO_STORE,
+    ];
     await runTransaction(
         stores,
         "readwrite",

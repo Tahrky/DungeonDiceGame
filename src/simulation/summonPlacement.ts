@@ -273,8 +273,16 @@ export function findSummonPlacementChoices(
     board: BoardDefinition,
     player: PlayerId,
     limit = SUMMON_PAIR_PLACEMENT_CANDIDATES,
+    allSpawnPositions = false,
 ): PatternPlacement[] {
     const context = createSummonSearchContext(state, board, player);
+    if (allSpawnPositions) {
+        return findValidPlacements(context.options).flatMap(({ cells }) =>
+            cells
+                .filter((position) => context.options.isPlacementAllowed?.(position, cells) ?? true)
+                .map((position) => ({ position, cells })),
+        );
+    }
     const { scoreSpawn, scorePlacement } = createPlacementScorer(state, board, player, context);
     return findValidPlacements({ ...context.options, scoreSpawn })
         .map((placement) => ({

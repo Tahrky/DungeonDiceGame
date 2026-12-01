@@ -1,7 +1,12 @@
 import type { BotProfile, BotStrategyWeights } from "../../game/botStrategy";
 import type { BoardDefinition } from "../../game/boards";
 import type { GameConfiguration } from "../../game/gameConfiguration";
-import type { PairedScoreDifference, TrainingMetrics, TrainingSimulationRunner } from "./metrics";
+import type {
+    PairedScoreDifference,
+    TrainingEvaluation,
+    TrainingMetrics,
+    TrainingSimulationRunner,
+} from "./metrics";
 import type {
     BotTrainingMetadata,
     BotWeightGroup,
@@ -28,6 +33,11 @@ export interface StrategyTrainingOptions {
     configuration?: GameConfiguration;
     board?: BoardDefinition;
     simulationRunner?: TrainingSimulationRunner;
+    scenarioEvaluator?: (
+        profile: BotProfile,
+        weights: Readonly<BotStrategyWeights>,
+        seeds: readonly number[],
+    ) => Promise<TrainingEvaluation>;
     onNotice?: (message: string) => void;
     onProfileComplete?: (profile: BotProfile, report: TrainedProfileReport) => void;
 }

@@ -15,6 +15,7 @@ export interface SimulationFormValues {
     readonly maxTurns: string;
     readonly debug: boolean;
     readonly recordDecisionTraces: boolean;
+    readonly decisionTraceLevel: "light" | "detailed" | "full";
     readonly lightweight: boolean;
     readonly expectiminimax: boolean;
     readonly expectiminimaxMaxDepth: string;
@@ -58,14 +59,16 @@ function parseSearchValues(
     timeValue: string,
     maxAdaptiveValue: string,
     reserveValue: string,
-): { error: string } | {
-    expectiminimaxMaxDepth: number;
-    expectiminimaxBranchWidth: number;
-    expectiminimaxNodeBudget: number;
-    strategicTimeBudgetMs: number;
-    maxAdaptiveNodeBudget: number;
-    reservedCriticalNodes: number;
-} {
+):
+    | { error: string }
+    | {
+          expectiminimaxMaxDepth: number;
+          expectiminimaxBranchWidth: number;
+          expectiminimaxNodeBudget: number;
+          strategicTimeBudgetMs: number;
+          maxAdaptiveNodeBudget: number;
+          reservedCriticalNodes: number;
+      } {
     const parsed = {
         expectiminimaxMaxDepth: Number(depthValue),
         expectiminimaxBranchWidth: Number(widthValue),
@@ -102,10 +105,11 @@ export function createInitialFormValues(): SimulationFormValues {
         crossProfileMode: SIMULATION_DEFAULTS.crossProfileMode,
         gameCount: String(SIMULATION_DEFAULTS.gameCount),
         repetitionCount: String(SIMULATION_DEFAULTS.repetitionCount),
-        seed: String(SIMULATION_DEFAULTS.seed ?? (Date.now() >>> 0)),
+        seed: String(SIMULATION_DEFAULTS.seed ?? Date.now() >>> 0),
         maxTurns: String(SIMULATION_DEFAULTS.maxTurns),
         debug: SIMULATION_DEFAULTS.debug,
         recordDecisionTraces: SIMULATION_DEFAULTS.recordDecisionTraces,
+        decisionTraceLevel: "light",
         lightweight: SIMULATION_DEFAULTS.lightweight ?? false,
         expectiminimax: SIMULATION_DEFAULTS.expectiminimax,
         expectiminimaxMaxDepth: String(SIMULATION_DEFAULTS.expectiminimaxMaxDepth),
@@ -137,8 +141,7 @@ export function createInitialFormValues(): SimulationFormValues {
 
 export function getFormValuesFromOptions(options: SimulationOptions): SimulationFormValues {
     const pairCount = options.profilePairs?.length;
-    const tournamentPairCount =
-        (options.enginePairs?.length ?? 1) * (pairCount ?? 1);
+    const tournamentPairCount = (options.enginePairs?.length ?? 1) * (pairCount ?? 1);
     const gameCount = options.engineTournament
         ? options.games / tournamentPairCount
         : options.games;
@@ -158,6 +161,10 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
         maxTurns: String(options.maxTurns),
         debug: options.debug ?? false,
         recordDecisionTraces: options.recordDecisionTraces ?? false,
+        decisionTraceLevel:
+            options.decisionTraceLevel === "detailed" || options.decisionTraceLevel === "full"
+                ? options.decisionTraceLevel
+                : "light",
         lightweight: options.lightweight ?? false,
         expectiminimax: options.expectiminimax ?? true,
         expectiminimaxMaxDepth: String(options.expectiminimaxMaxDepth ?? 2),
@@ -168,7 +175,9 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
         maxAdaptiveNodeBudget: String(options.maxAdaptiveNodeBudget ?? 1000),
         reservedCriticalNodes: String(options.reservedCriticalNodes ?? 500),
         adaptiveSearchEnabled1:
-            options.playerOptions?.[1]?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true,
+            options.playerOptions?.[1]?.adaptiveSearchEnabled ??
+            options.adaptiveSearchEnabled ??
+            true,
         expectiminimaxMaxDepth1: String(
             options.playerOptions?.[1]?.expectiminimaxMaxDepth ??
                 options.expectiminimaxMaxDepth ??
@@ -185,16 +194,24 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
                 250,
         ),
         strategicTimeBudgetMs1: String(
-            options.playerOptions?.[1]?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs ?? 250,
+            options.playerOptions?.[1]?.strategicTimeBudgetMs ??
+                options.strategicTimeBudgetMs ??
+                250,
         ),
         maxAdaptiveNodeBudget1: String(
-            options.playerOptions?.[1]?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget ?? 1000,
+            options.playerOptions?.[1]?.maxAdaptiveNodeBudget ??
+                options.maxAdaptiveNodeBudget ??
+                1000,
         ),
         reservedCriticalNodes1: String(
-            options.playerOptions?.[1]?.reservedCriticalNodes ?? options.reservedCriticalNodes ?? 500,
+            options.playerOptions?.[1]?.reservedCriticalNodes ??
+                options.reservedCriticalNodes ??
+                500,
         ),
         adaptiveSearchEnabled2:
-            options.playerOptions?.[2]?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true,
+            options.playerOptions?.[2]?.adaptiveSearchEnabled ??
+            options.adaptiveSearchEnabled ??
+            true,
         expectiminimaxMaxDepth2: String(
             options.playerOptions?.[2]?.expectiminimaxMaxDepth ??
                 options.expectiminimaxMaxDepth ??
@@ -211,16 +228,24 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
                 250,
         ),
         strategicTimeBudgetMs2: String(
-            options.playerOptions?.[2]?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs ?? 250,
+            options.playerOptions?.[2]?.strategicTimeBudgetMs ??
+                options.strategicTimeBudgetMs ??
+                250,
         ),
         maxAdaptiveNodeBudget2: String(
-            options.playerOptions?.[2]?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget ?? 1000,
+            options.playerOptions?.[2]?.maxAdaptiveNodeBudget ??
+                options.maxAdaptiveNodeBudget ??
+                1000,
         ),
         reservedCriticalNodes2: String(
-            options.playerOptions?.[2]?.reservedCriticalNodes ?? options.reservedCriticalNodes ?? 500,
+            options.playerOptions?.[2]?.reservedCriticalNodes ??
+                options.reservedCriticalNodes ??
+                500,
         ),
         simulationMode: options.engineTournament
-            ? (options.tournamentProfiles ? "engineProfileTournament" : "engineTournament")
+            ? options.tournamentProfiles
+                ? "engineProfileTournament"
+                : "engineTournament"
             : "classic",
         engine1: options.engine1 ?? "heuristic",
         engine2: options.engine2 ?? "heuristic",
@@ -283,8 +308,7 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
             : values.simulationMode === "classic" && crossProfileMode
               ? createCrossProfilePairs()
               : undefined;
-    const enginePairs =
-        values.simulationMode === "classic" ? undefined : createAITournamentPairs();
+    const enginePairs = values.simulationMode === "classic" ? undefined : createAITournamentPairs();
     const profilePairCount = profilePairs?.length ?? 1;
     const enginePairCount = enginePairs?.length ?? 1;
     return {
@@ -301,6 +325,7 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
             engine2: values.engine2,
             debug: values.debug,
             recordDecisionTraces: values.recordDecisionTraces,
+            decisionTraceLevel: values.recordDecisionTraces ? values.decisionTraceLevel : "none",
             lightweight: values.lightweight,
             expectiminimax: values.expectiminimax,
             expectiminimaxMaxDepth,

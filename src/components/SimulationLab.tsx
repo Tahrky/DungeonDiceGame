@@ -6,6 +6,7 @@ import { MenuScreen } from "./common/MenuScreen";
 import { MonsterBalancePanel } from "./simulation/MonsterBalancePanel";
 import { ResultsAnalysisPanel } from "./simulation/ResultsAnalysisPanel";
 import { RunSimulationPanel } from "./simulation/RunSimulationPanel";
+import { DecisionAnalysisPanel } from "./simulation/DecisionAnalysisPanel";
 
 interface SimulationLabProps {
     readonly sessionId: string;
@@ -17,6 +18,7 @@ interface SimulationLabProps {
 const TABS = [
     { id: "run", label: "Lancer une simulation" },
     { id: "analysis", label: "Analyser un JSON" },
+    { id: "decisions", label: "Analyse décisionnelle" },
     { id: "balance", label: "Équilibrage des monstres" },
 ] as const;
 
@@ -62,6 +64,9 @@ export function SimulationLab({ sessionId, configuration, onBack, backLabel }: S
             </div>
             <div hidden={activeTab !== "analysis"}>
                 <ResultsAnalysisPanel generatedResult={generatedResult} />
+            </div>
+            <div hidden={activeTab !== "decisions"}>
+                <DecisionAnalysisPanel result={generatedResult} />
             </div>
             <div hidden={activeTab !== "balance"}>
                 <MonsterBalancePanel />

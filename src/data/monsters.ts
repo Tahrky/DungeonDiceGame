@@ -193,7 +193,7 @@ export const MONSTERS: Monster[] = [
         symbol: "K",
         color: 0x111111,
         cost: 4,
-        hp: 9,
+        hp: 7,
         armor: 2,
         attacks: [
             {

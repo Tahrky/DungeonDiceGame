@@ -20,6 +20,7 @@ import { beginTurn } from "./combat";
 import { buildMatchBoard } from "./finalBoard";
 import { createStats, type MatchState } from "./matchState";
 import { playPlayerTurn, type PlayerTurnContext } from "./playerTurn";
+import { configurePlayerSearch } from "./playerSearchSettings";
 import { chooseDeck } from "./strategies";
 import { clearPhysicalActionCache } from "./strategicActions";
 import { createTrainingFingerprint } from "./training/versioning";
@@ -53,8 +54,11 @@ export function createInitialState(
     randomStreams: MatchRandomStreams,
 ): MatchState {
     const profiles: Record<PlayerId, BotProfile> = { 1: options.profile1, 2: options.profile2 };
+    const decisionTraceLevel =
+        options.decisionTraceLevel ?? (options.recordDecisionTraces ? "light" : "none");
     return {
         turn: 1,
+        maxTurns: options.maxTurns,
         currentPlayer: startingPlayer,
         startingPlayer,
         debug: options.debug ?? false,
@@ -63,7 +67,8 @@ export function createInitialState(
         protectFirstDeployment: configuration.protectFirstDeployment,
         ...createBotDecisionSettings(configuration, options),
         strategyWeights,
-        decisionTraces: options.recordDecisionTraces ? [] : undefined,
+        decisionTraces: decisionTraceLevel === "none" ? undefined : [],
+        decisionTraceLevel,
         profiles,
         engines: byPlayer((player) =>
             player === 1 ? (options.engine1 ?? "heuristic") : (options.engine2 ?? "heuristic"),
@@ -140,6 +145,15 @@ function createMatch(
         strategyWeights,
         randomStreams,
     );
+    if (options.decisionTraceLevel === "full" && id !== 1) {
+        state.decisionTraceLevel = "light";
+    }
+    state.traceMatch = {
+        id,
+        seed,
+        decks: { 1: [...decks[1]], 2: [...decks[2]] },
+        options: structuredClone(options),
+    };
     const context: PlayerTurnContext = {
         state,
         configuration,
@@ -161,53 +175,7 @@ function createMatch(
             if (turn > 1 || player !== startingPlayer) beginTurn(state, configuration, player);
             else state.currentPlayer = player;
             if (state.winner !== null) break;
-            state.movementAttackCombos =
-                options.playerOptions?.[player]?.movementAttackCombos ??
-                options.movementAttackCombos === true;
-            state.summonPlacementPairs =
-                options.playerOptions?.[player]?.summonPlacementPairs ??
-                options.summonPlacementPairs === true;
-            const playerSearchOptions = options.playerOptions?.[player];
-            state.expectiminimaxConfig = {
-                maxDepth:
-                    playerSearchOptions?.expectiminimaxMaxDepth ??
-                    options.expectiminimaxMaxDepth ??
-                    state.expectiminimaxConfig?.maxDepth ??
-                    2,
-                branchWidth:
-                    playerSearchOptions?.expectiminimaxBranchWidth ??
-                    options.expectiminimaxBranchWidth ??
-                    state.expectiminimaxConfig?.branchWidth ??
-                    5,
-                nodeBudget:
-                    playerSearchOptions?.expectiminimaxNodeBudget ??
-                    options.expectiminimaxNodeBudget ??
-                    state.expectiminimaxConfig?.nodeBudget ??
-                    250,
-            };
-            state.evaluationConfiguration =
-                playerSearchOptions?.evaluationConfiguration ?? options.evaluationConfiguration;
-            state.expectiminimax =
-                options.playerOptions?.[player]?.expectiminimax ??
-                (state.engines?.[player] === "heuristic"
-                    ? false
-                    : state.engines?.[player] === "minimax" ||
-                      state.engines?.[player] === "hybrid" ||
-                      options.expectiminimax === true);
-            state.strategicTimeBudgetMs =
-                playerSearchOptions?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs;
-            state.adaptiveSearchEnabled =
-                playerSearchOptions?.adaptiveSearchEnabled ?? options.adaptiveSearchEnabled ?? true;
-            state.adaptiveDepthEnabled =
-                playerSearchOptions?.adaptiveDepthEnabled ?? options.adaptiveDepthEnabled ?? true;
-            state.adaptiveWidthEnabled =
-                playerSearchOptions?.adaptiveWidthEnabled ?? options.adaptiveWidthEnabled ?? true;
-            state.adaptiveBudgetEnabled =
-                playerSearchOptions?.adaptiveBudgetEnabled ?? options.adaptiveBudgetEnabled ?? true;
-            state.maxAdaptiveNodeBudget =
-                playerSearchOptions?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget;
-            state.reservedCriticalNodes =
-                playerSearchOptions?.reservedCriticalNodes ?? options.reservedCriticalNodes;
+            configurePlayerSearch(state, options, player);
             const startedAt = turnDurationsMs ? performance.now() : 0;
             playPlayerTurn(context, player);
             if (turnDurationsMs) turnDurationsMs[player].push(performance.now() - startedAt);
@@ -237,6 +205,12 @@ function createMatch(
 }
 
 function validateSimulationOptions(options: SimulationOptions, startIndex: number): void {
+    if (
+        options.decisionTraceLevel !== undefined &&
+        !["none", "light", "detailed", "full"].includes(options.decisionTraceLevel)
+    ) {
+        throw new RangeError("Le niveau de trace de décision est invalide.");
+    }
     if (
         options.enginePairs !== undefined &&
         options.enginePairs.some(

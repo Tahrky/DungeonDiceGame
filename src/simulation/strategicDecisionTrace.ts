@@ -6,6 +6,141 @@ import type {
     StrategicPerformanceCounters,
 } from "./strategicActions";
 import type { StrategicCriticality } from "./strategicCriticality";
+import type { DecisionSearchSummary, DecisionTraceSnapshot } from "./types";
+import type { RootSearchStatus } from "./decisionRootSearch";
+import { getActionDiversityCategory } from "./strategicActions";
+import { EVALUATION_VERSION, RULES_ENGINE_VERSION, SIMULATOR_VERSION } from "./training/versioning";
+
+export function createDecisionSnapshot(
+    context: StrategicDecisionContext,
+): DecisionTraceSnapshot | undefined {
+    const state = context.state;
+    const match = state.traceMatch;
+    if (!match || !state.traceTurnProgress) return undefined;
+
+    return {
+        schemaVersion: 2,
+        engineVersion: "dungeon-dice-ai-phase7-v2",
+        versions: {
+            rules: RULES_ENGINE_VERSION,
+            simulator: SIMULATOR_VERSION,
+            evaluation: EVALUATION_VERSION,
+        },
+        matchId: match.id,
+        seed: match.seed,
+        turn: state.turn,
+        player: state.currentPlayer,
+        board: structuredClone(context.board),
+        configuration: structuredClone(context.configuration),
+        decks: structuredClone(match.decks),
+        options: structuredClone(match.options),
+        turnProgress: structuredClone(state.traceTurnProgress),
+        statistics: structuredClone(state.statistics),
+        randomState: {
+            ...(state.diceRandomState === undefined ? {} : { dice: state.diceRandomState }),
+            actions: {
+                ...(state.actionRandom?.[1]?.getState === undefined
+                    ? {}
+                    : { 1: state.actionRandom[1].getState() }),
+                ...(state.actionRandom?.[2]?.getState === undefined
+                    ? {}
+                    : { 2: state.actionRandom[2].getState() }),
+            },
+        },
+        state: {
+            currentPlayer: state.currentPlayer,
+            ...(state.startingPlayer === undefined ? {} : { startingPlayer: state.startingPlayer }),
+            turn: state.turn,
+            ...(state.maxTurns === undefined ? {} : { maxTurns: state.maxTurns }),
+            profiles: structuredClone(state.profiles),
+            ...(state.engines === undefined ? {} : { engines: structuredClone(state.engines) }),
+            tactics: structuredClone(state.tactics),
+            ...(state.strategyWeights === undefined
+                ? {}
+                : { strategyWeights: structuredClone(state.strategyWeights) }),
+            health: structuredClone(state.health),
+            reserves: structuredClone(state.reserves),
+            monsters: structuredClone(state.monsters),
+            ...(state.obstacles === undefined
+                ? {}
+                : { obstacles: structuredClone(state.obstacles) }),
+            movementStagnation: structuredClone(state.movementStagnation),
+            nextMonsterId: state.nextMonsterId,
+            monstersKilledForVictory: state.monstersKilledForVictory,
+            allowBaseAttackOnSummonTurn: state.allowBaseAttackOnSummonTurn,
+            ...(state.protectFirstDeployment === undefined
+                ? {}
+                : { protectFirstDeployment: state.protectFirstDeployment }),
+            ...(state.completeAttackPhases === undefined
+                ? {}
+                : { completeAttackPhases: state.completeAttackPhases }),
+            ...(state.broaderAttackCandidates === undefined
+                ? {}
+                : { broaderAttackCandidates: state.broaderAttackCandidates }),
+            ...(state.movementAttackCombos === undefined
+                ? {}
+                : { movementAttackCombos: state.movementAttackCombos }),
+            ...(state.summonPlacementPairs === undefined
+                ? {}
+                : { summonPlacementPairs: state.summonPlacementPairs }),
+            ...(state.expectiminimax === undefined ? {} : { expectiminimax: state.expectiminimax }),
+            ...(state.expectiminimaxConfig === undefined
+                ? {}
+                : { expectiminimaxConfig: { ...state.expectiminimaxConfig } }),
+            ...(state.strategicTimeBudgetMs === undefined
+                ? {}
+                : { strategicTimeBudgetMs: state.strategicTimeBudgetMs }),
+            ...(state.adaptiveSearchEnabled === undefined
+                ? {}
+                : { adaptiveSearchEnabled: state.adaptiveSearchEnabled }),
+            ...(state.adaptiveDepthEnabled === undefined
+                ? {}
+                : { adaptiveDepthEnabled: state.adaptiveDepthEnabled }),
+            ...(state.adaptiveWidthEnabled === undefined
+                ? {}
+                : { adaptiveWidthEnabled: state.adaptiveWidthEnabled }),
+            ...(state.adaptiveBudgetEnabled === undefined
+                ? {}
+                : { adaptiveBudgetEnabled: state.adaptiveBudgetEnabled }),
+            ...(state.maxAdaptiveNodeBudget === undefined
+                ? {}
+                : { maxAdaptiveNodeBudget: state.maxAdaptiveNodeBudget }),
+            ...(state.reservedCriticalNodes === undefined
+                ? {}
+                : { reservedCriticalNodes: state.reservedCriticalNodes }),
+            ...(state.maxStrategicActionsPerTurn === undefined
+                ? {}
+                : { maxStrategicActionsPerTurn: state.maxStrategicActionsPerTurn }),
+            ...(state.quiescenceEnabled === undefined
+                ? {}
+                : { quiescenceEnabled: state.quiescenceEnabled }),
+            ...(state.quiescenceMaxDepth === undefined
+                ? {}
+                : { quiescenceMaxDepth: state.quiescenceMaxDepth }),
+            ...(state.quiescenceNodeBudget === undefined
+                ? {}
+                : { quiescenceNodeBudget: state.quiescenceNodeBudget }),
+            ...(state.adaptiveBudgetSpentThisTurn === undefined
+                ? {}
+                : { adaptiveBudgetSpentThisTurn: state.adaptiveBudgetSpentThisTurn }),
+            ...(state.nextTurnDice === undefined
+                ? {}
+                : { nextTurnDice: structuredClone(state.nextTurnDice) }),
+            ...(state.monsterRoleOverrides === undefined
+                ? {}
+                : { monsterRoleOverrides: structuredClone(state.monsterRoleOverrides) }),
+            ...(state.searchOptimizations === undefined
+                ? {}
+                : { searchOptimizations: structuredClone(state.searchOptimizations) }),
+            ...(state.candidateDiversification === undefined
+                ? {}
+                : { candidateDiversification: structuredClone(state.candidateDiversification) }),
+            ...(state.evaluationConfiguration === undefined
+                ? {}
+                : { evaluationConfiguration: structuredClone(state.evaluationConfiguration) }),
+        },
+    };
+}
 
 export function describeAction(action: StrategicBotAction): string {
     switch (action.type) {
@@ -29,13 +164,21 @@ export function recordDecision(
     criticality?: StrategicCriticality,
     allocation?: AdaptiveSearchAllocation,
     searchScore?: number,
+    searchScores?: ReadonlyMap<string, number>,
+    snapshot?: DecisionTraceSnapshot,
+    searchSummary?: DecisionSearchSummary,
+    rootSearchStatuses?: ReadonlyMap<StrategicBotAction, RootSearchStatus>,
 ): void {
     const state = context.state;
     if (!state.decisionTraces) return;
+    const candidateSearchScores = searchScores;
     state.decisionTraces.push({
+        schemaVersion: 2,
         turn: state.turn,
         player: state.currentPlayer,
         action: selected?.action.type ?? "endTurn",
+        ...(snapshot === undefined ? {} : { snapshot }),
+        ...(searchSummary === undefined ? {} : { searchSummary }),
         ...(criticality
             ? {
                   criticality: criticality.level,
@@ -70,10 +213,21 @@ export function recordDecision(
                           friendlyDamage: 0,
                       },
             actionType: action.type,
+            category: getActionDiversityCategory(action, context, state.currentPlayer),
             score,
+            ...(candidateSearchScores?.has(JSON.stringify(action))
+                ? { searchScore: candidateSearchScores.get(JSON.stringify(action)) }
+                : {}),
+            ...(rootSearchStatuses?.has(action)
+                ? { rootSearchStatus: rootSearchStatuses.get(action) }
+                : {}),
+            rank: selectedIndex + 1,
             selected: selected?.action === action,
             summary: describeAction(action),
             selectedIndex,
+            ...(state.decisionTraceLevel === "detailed" || state.decisionTraceLevel === "full"
+                ? { action: structuredClone(action) }
+                : {}),
         })),
         selectedIndex: selected
             ? candidates.findIndex(({ action }) => action === selected.action)
@@ -101,6 +255,14 @@ export function recordDecision(
                       transpositionLookupTimeMs: counters.transpositionLookupTimeMs ?? 0,
                       diversificationTimeMs: counters.diversificationTimeMs ?? 0,
                       lateMoveTimeMs: counters.lateMoveTimeMs ?? 0,
+                      contextCacheRequests: counters.contextCacheRequests ?? 0,
+                      contextCacheHits: counters.contextCacheHits ?? 0,
+                      contextCacheMisses: counters.contextCacheMisses ?? 0,
+                      contextCacheCollisions: counters.contextCacheCollisions ?? 0,
+                      contextKeyTimeMs: counters.contextKeyTimeMs ?? 0,
+                      contextLookupTimeMs: counters.contextLookupTimeMs ?? 0,
+                      contextCalculationTimeMs: counters.contextCalculationTimeMs ?? 0,
+                      contextCalculationTimeSavedMs: counters.contextCalculationTimeSavedMs ?? 0,
                       ...(counters.lastEvaluationBreakdown
                           ? { evaluationBreakdown: counters.lastEvaluationBreakdown }
                           : {}),

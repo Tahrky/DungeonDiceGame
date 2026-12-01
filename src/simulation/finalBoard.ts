@@ -9,7 +9,7 @@ const TERRITORY_SYMBOLS: Record<PlayerId, string> = { 1: "a", 2: "b" };
 
 export function buildMatchBoard(
     board: BoardDefinition,
-    state: MatchState,
+    state: Pick<MatchState, "monsters" | "obstacles">,
     monsterSymbols: ReadonlyMap<string, string>,
     monsterDefinitions: readonly { id: string; name: string }[],
 ): FinalBoard {

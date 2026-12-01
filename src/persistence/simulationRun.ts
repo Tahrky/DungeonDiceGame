@@ -60,9 +60,10 @@ export function parseSimulationOptions(value: unknown): SimulationOptions | null
         !isProfile(value.profile2) ||
         (value.recordDecisionTraces !== undefined &&
             typeof value.recordDecisionTraces !== "boolean") ||
+        (value.decisionTraceLevel !== undefined &&
+            !["none", "light", "detailed", "full"].includes(String(value.decisionTraceLevel))) ||
         (value.profilePairs !== undefined &&
-            (!Array.isArray(value.profilePairs) || !value.profilePairs.every(isProfilePair)))
-        ||
+            (!Array.isArray(value.profilePairs) || !value.profilePairs.every(isProfilePair))) ||
         (value.enginePairs !== undefined &&
             (!Array.isArray(value.enginePairs) || !value.enginePairs.every(isEnginePair)))
     ) {

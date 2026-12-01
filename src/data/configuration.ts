@@ -65,7 +65,7 @@ export const SIMULATION_DEFAULTS = {
     seed: null,
     maxTurns: 40,
     debug: false,
-    recordDecisionTraces: true,
+    recordDecisionTraces: false,
     lightweight: false,
     expectiminimax: true,
     expectiminimaxMaxDepth: 10,
@@ -75,7 +75,7 @@ export const SIMULATION_DEFAULTS = {
     adaptiveSearchEnabled: true,
     maxAdaptiveNodeBudget: 1000,
     reservedCriticalNodes: 500,
-    simulationMode: "classic",
+    simulationMode: "engineProfileTournament",
     engine1: "heuristic",
     engine2: "heuristic",
 } as const satisfies {

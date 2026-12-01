@@ -36,6 +36,13 @@ export interface StrategicDecisionContext {
     fastSearchCandidates?: boolean;
     searchBranchWidthLimit?: number;
     diversificationOptions?: CandidateDiversificationOptions;
+    searchRootAction?: StrategicBotAction;
+    onOpponentSearchAction?: (
+        rootAction: StrategicBotAction,
+        context: StrategicDecisionContext,
+        action: StrategicBotAction,
+        value: number,
+    ) => void;
 }
 
 export interface StrategicPerformanceCounters {
@@ -59,6 +66,14 @@ export interface StrategicPerformanceCounters {
     diversificationTimeMs?: number;
     lateMoveTimeMs?: number;
     lastEvaluationBreakdown?: StrategicEvaluationBreakdown;
+    contextCacheRequests?: number;
+    contextCacheHits?: number;
+    contextCacheMisses?: number;
+    contextCacheCollisions?: number;
+    contextKeyTimeMs?: number;
+    contextLookupTimeMs?: number;
+    contextCalculationTimeMs?: number;
+    contextCalculationTimeSavedMs?: number;
 }
 
 export interface ScoredAction {

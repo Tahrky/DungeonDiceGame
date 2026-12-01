@@ -8,12 +8,26 @@ import type {
     MonsterTurnBuffs,
     PlayerId,
     Position,
+    BoardObstacle,
+    PlacedMonster,
 } from "../types/GameTypes";
 
-import type { BotProfile, BotStrategyWeightMap, TacticalAttackValue } from "../game/botStrategy";
+import type {
+    BotProfile,
+    BotStrategyWeightMap,
+    BotStrategyWeights,
+    TacticalAttackValue,
+} from "../game/botStrategy";
+import type { MonsterRole } from "../game/ai";
 import type { TrainingFingerprint } from "./training/versioning";
 import type { StrategicEvaluationBreakdown } from "../game/ai";
 import type { StrategicEvaluationConfiguration } from "../game/ai";
+import type { BotAction } from "./botAction";
+import type { MatchState } from "./matchState";
+import type { RootSearchStatus } from "./decisionRootSearch";
+import type { DecisionPrincipalVariation } from "./decisionPrincipalVariation";
+
+export type DecisionTraceLevel = "none" | "light" | "detailed" | "full";
 
 export { BOT_PROFILES } from "../game/botStrategy";
 export type { BotProfile, BotStrategyWeightMap } from "../game/botStrategy";
@@ -57,6 +71,7 @@ export interface SimulationOptions extends BotDecisionOptions {
     tournamentProfiles?: readonly BotProfile[];
     debug?: boolean;
     recordDecisionTraces?: boolean;
+    decisionTraceLevel?: DecisionTraceLevel;
     playerOptions?: Partial<Record<PlayerId, PlayerSimulationOptions>>;
     measureTurnDurations?: boolean;
     lightweight?: boolean;
@@ -184,6 +199,14 @@ export interface PlayerSimulationStats {
     transpositionLookupTimeMs: number;
     diversificationTimeMs: number;
     lateMoveTimeMs: number;
+    contextCacheRequests: number;
+    contextCacheHits: number;
+    contextCacheMisses: number;
+    contextCacheCollisions: number;
+    contextKeyTimeMs: number;
+    contextLookupTimeMs: number;
+    contextCalculationTimeMs: number;
+    contextCalculationTimeSavedMs: number;
     evaluationCacheHits: number;
     evaluationCacheMisses: number;
     strategicDecisions?: Partial<
@@ -259,6 +282,7 @@ export interface MatchResult {
 }
 
 export interface TacticalDecisionTrace {
+    schemaVersion?: 2;
     turn: number;
     player: PlayerId;
     action: "convert" | "summon" | "move" | "attack" | "endTurn";
@@ -266,15 +290,24 @@ export interface TacticalDecisionTrace {
         attackerMonsterId: string;
         attackIndex: number;
         target: Position;
+        category?: string;
         features: TacticalAttackValue;
         score: number;
+        searchScore?: number;
+        searchRank?: number;
+        rootSearchStatus?: RootSearchStatus;
+        rank?: number;
         actionType?: "convert" | "summon" | "move" | "attack";
         selected?: boolean;
         summary?: string;
         selectedIndex?: number;
+        action?: Exclude<BotAction, { type: "roll" | "endTurn" }>;
     }>;
     selectedIndex: number;
     searchScore?: number;
+    snapshot?: DecisionTraceSnapshot;
+    searchSummary?: DecisionSearchSummary;
+    principalVariation?: DecisionPrincipalVariation;
     performance?: StrategicDecisionPerformance;
     criticality?: "quiet" | "normal" | "high" | "critical";
     criticalityScore?: number;
@@ -287,6 +320,104 @@ export interface TacticalDecisionTrace {
         criticality: "quiet" | "normal" | "high" | "critical";
         usedReserve: boolean;
     };
+}
+
+export interface DecisionSearchSummary {
+    depthReached: number;
+    nodes: number;
+    workUnits: number;
+    pruned: number;
+    nodeBudget: number;
+    interrupted: boolean;
+    limitReason?: "nodes" | "work" | "time";
+    workBreakdown?: {
+        candidateGenerated: number;
+        candidateScored: number;
+        statesCloned: number;
+        evaluations: number;
+    };
+}
+
+export interface DecisionTraceSnapshot {
+    schemaVersion: 2;
+    engineVersion: string;
+    versions?: {
+        rules: string;
+        simulator: string;
+        evaluation: string;
+    };
+    matchId: number;
+    seed: number;
+    turn: number;
+    player: PlayerId;
+    board: BoardDefinition;
+    configuration: GameConfiguration;
+    decks: Record<PlayerId, string[]>;
+    options: SimulationOptions;
+    turnProgress: DecisionTurnProgress;
+    statistics: Record<PlayerId, PlayerSimulationStats>;
+    randomState: {
+        dice?: number;
+        actions: Partial<Record<PlayerId, number>>;
+    };
+    state: {
+        currentPlayer: PlayerId;
+        startingPlayer?: PlayerId;
+        turn: number;
+        maxTurns?: number;
+        profiles: Record<PlayerId, BotProfile>;
+        engines?: Record<PlayerId, BotEngineType>;
+        tactics: Record<PlayerId, string>;
+        strategyWeights?: Record<PlayerId, Readonly<BotStrategyWeights>>;
+        health: Record<PlayerId, number>;
+        reserves: Record<PlayerId, DiceReserve>;
+        monsters: PlacedMonster[];
+        obstacles?: readonly BoardObstacle[];
+        movementStagnation: Record<string, number>;
+        nextMonsterId: number;
+        monstersKilledForVictory: number;
+        allowBaseAttackOnSummonTurn: boolean;
+        protectFirstDeployment?: boolean;
+        completeAttackPhases?: boolean;
+        broaderAttackCandidates?: boolean;
+        movementAttackCombos?: boolean;
+        summonPlacementPairs?: boolean;
+        expectiminimax?: boolean;
+        expectiminimaxConfig?: {
+            maxDepth: number;
+            branchWidth: number;
+            nodeBudget: number;
+        };
+        strategicTimeBudgetMs?: number;
+        adaptiveSearchEnabled?: boolean;
+        adaptiveDepthEnabled?: boolean;
+        adaptiveWidthEnabled?: boolean;
+        adaptiveBudgetEnabled?: boolean;
+        maxAdaptiveNodeBudget?: number;
+        reservedCriticalNodes?: number;
+        maxStrategicActionsPerTurn?: number;
+        quiescenceEnabled?: boolean;
+        quiescenceMaxDepth?: number;
+        quiescenceNodeBudget?: number;
+        adaptiveBudgetSpentThisTurn?: number;
+        nextTurnDice?: {
+            count: number;
+            removeInvocationDiceWhenNoMonsters: boolean;
+            maxMonstersPerPlayer: number;
+        };
+        monsterRoleOverrides?: Record<string, Partial<Record<MonsterRole, number>>>;
+        searchOptimizations?: MatchState["searchOptimizations"];
+        candidateDiversification?: MatchState["candidateDiversification"];
+        evaluationConfiguration?: StrategicEvaluationConfiguration;
+    };
+}
+
+export interface DecisionTurnProgress {
+    decisions: number;
+    seenPositions: string[];
+    summoned: number;
+    attacks: number;
+    movements: number;
 }
 
 export interface StrategicDecisionPerformance {
@@ -309,6 +440,14 @@ export interface StrategicDecisionPerformance {
     transpositionLookupTimeMs: number;
     diversificationTimeMs: number;
     lateMoveTimeMs: number;
+    contextCacheRequests: number;
+    contextCacheHits: number;
+    contextCacheMisses: number;
+    contextCacheCollisions: number;
+    contextKeyTimeMs: number;
+    contextLookupTimeMs: number;
+    contextCalculationTimeMs: number;
+    contextCalculationTimeSavedMs: number;
     evaluationBreakdown?: StrategicEvaluationBreakdown;
 }
 

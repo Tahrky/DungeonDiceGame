@@ -211,6 +211,13 @@ describe("portée des actions de monstre", () => {
         );
     });
 
+    it("annonce le camouflage du Vil Voleur dans ses caractéristiques", () => {
+        const thief = MONSTERS.find((monster) => monster.id === "thief");
+        if (!thief) throw new Error("Profil du Vil Voleur indisponible.");
+
+        expect(describeMonsterTraits(thief)).toContain("Camouflage après une élimination");
+    });
+
     it("calcule les zones adjacentes et les attaques en ligne orientées", () => {
         expect(getAttackZones({ x: 2, y: 3 }, "east", { type: "adjacent" })).toContainEqual([
             { x: 3, y: 3 },

@@ -80,6 +80,7 @@ describe("configuration centralisée", () => {
             maxTurns: "47",
             debug: true,
             recordDecisionTraces: true,
+            decisionTraceLevel: "light",
             lightweight: false,
             expectiminimax: true,
             expectiminimaxMaxDepth: "2",
@@ -122,11 +123,15 @@ describe("configuration centralisée", () => {
             profile2: "support",
         });
         simulationDefaults.seed = null;
-        expect(parseSimulationArguments([], getDefaultGameConfiguration()).options.seed).toBe(123456);
-        expect(parseSimulationArguments(["--seed", "99"], getDefaultGameConfiguration()).options.seed).toBe(99);
+        expect(parseSimulationArguments([], getDefaultGameConfiguration()).options.seed).toBe(
+            123456,
+        );
+        expect(
+            parseSimulationArguments(["--seed", "99"], getDefaultGameConfiguration()).options.seed,
+        ).toBe(99);
     });
 
-    it("désactive uniquement les champs du joueur piloté par la recherche adaptative", () => {
+    it("masque uniquement les champs du joueur piloté par la recherche adaptative", () => {
         const values = { ...createInitialFormValues() };
         values.engine1 = "minimax";
         values.engine2 = "hybrid";
@@ -143,10 +148,10 @@ describe("configuration centralisée", () => {
         );
         expect(markup).toContain("Recherche du joueur 1 — Minimax");
         expect(markup).toContain("Recherche du joueur 2 — hybride");
-        expect(markup.match(/disabled=""/g)).toHaveLength(6);
-        expect(markup).toContain(
-            "Les paramètres sont automatiquement déterminés par le moteur",
-        );
+        expect(markup).not.toContain("Budget de nœuds</label>");
+        expect(markup).toContain('value="6"');
+        expect(markup).toContain("Budget temporel (ms)");
+        expect(markup).toContain("Les paramètres sont automatiquement déterminés par le moteur");
 
         const built = buildSimulationOptions(values);
         if ("error" in built) throw new Error(built.error);

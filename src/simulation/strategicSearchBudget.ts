@@ -1,4 +1,5 @@
 import type { StrategicPerformanceCounters } from "./strategicTypes";
+import type { PrincipalSearchNode } from "./decisionPrincipalVariation";
 import type {
     SearchOptimizationCounters,
     SearchOptimizationMemory,
@@ -21,6 +22,8 @@ export interface SearchBudget {
     cache: Map<string, TranspositionEntry>;
     deadline: number;
     interrupted: boolean;
+    limitReason?: "nodes" | "work" | "time";
+    principalNodes?: Map<string, PrincipalSearchNode>;
     performance: StrategicPerformanceCounters;
     branchWidth: number;
     actionsPerTurn: number;
@@ -50,15 +53,28 @@ export interface SearchBudget {
     quiescenceSearchesInterrupted: number;
 }
 
-export function budgetExhausted(budget: SearchBudget): boolean {
+export function budgetExhausted(
+    budget: Pick<
+        SearchBudget,
+        "nodes" | "nodeLimit" | "performance" | "workLimit" | "deadline" | "limitReason"
+    >,
+): boolean {
     const work =
         budget.performance.candidateGenerated +
         budget.performance.candidateScored * 2 +
         budget.performance.statesCloned +
         budget.performance.evaluations;
-    return (
-        budget.nodes >= budget.nodeLimit ||
-        work >= budget.workLimit ||
-        performance.now() >= budget.deadline
-    );
+    if (budget.nodes >= budget.nodeLimit) {
+        budget.limitReason ??= "nodes";
+        return true;
+    }
+    if (work >= budget.workLimit) {
+        budget.limitReason ??= "work";
+        return true;
+    }
+    if (performance.now() >= budget.deadline) {
+        budget.limitReason ??= "time";
+        return true;
+    }
+    return false;
 }

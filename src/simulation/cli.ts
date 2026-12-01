@@ -65,6 +65,8 @@ Options :
   --experimental-evaluation Utilise les sept composantes d’évaluation
   --experimental-evaluation-player <1|2> Applique l’évaluation à un joueur seulement
   --opponent-model <mode> adversarial, probabilistic ou robust
+  --evaluation-features-off <liste> Ablation : territory,roles,synergies,nonLinearBase,contextualRisk,endgameAcceleration
+  --context-cache <mode> off, on ou verify
   --training-profiles  Profils à entraîner, séparés par des virgules
   --training-mode <mode> Mode default, warmStart ou hybrid
   --previous-weights <fichier> Rapport de poids précédent à comparer ou reprendre

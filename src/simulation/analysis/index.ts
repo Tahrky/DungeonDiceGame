@@ -19,6 +19,8 @@ export type {
     EvaluationCalibrationMetrics,
     EvaluationCalibrationPoint,
 } from "./evaluationCalibration";
+export { analyzeConversionOutcomes } from "./conversionEfficiency";
+export type { ConversionOutcome } from "./conversionEfficiency";
 export { calculateWilsonInterval } from "../statistics";
 export type { OutcomeRate, WilsonInterval } from "../statistics";
 

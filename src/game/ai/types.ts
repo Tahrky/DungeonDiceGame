@@ -2,6 +2,7 @@ import type { BotProfile, BotStrategyWeights, BotTactic } from "../botStrategy";
 import type { BoardDefinition } from "../boards";
 import type { DiceReserve, PlacedMonster, PlayerId, Position } from "../../types/GameTypes";
 import type { StrategicEvaluationConfiguration } from "./strategicEvaluation";
+import type { MonsterRole } from "./strategicContext";
 
 export interface StrategicSnapshot {
     board: BoardDefinition;
@@ -14,6 +15,8 @@ export interface StrategicSnapshot {
     tactics: Record<PlayerId, BotTactic>;
     currentPlayer: PlayerId;
     turn: number;
+    maxTurns?: number;
+    monsterRoleOverrides?: Record<string, Partial<Record<MonsterRole, number>>>;
     strategyWeights?: Readonly<BotStrategyWeights>;
     evaluationConfiguration?: Readonly<StrategicEvaluationConfiguration>;
 }

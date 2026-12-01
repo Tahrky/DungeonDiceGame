@@ -230,6 +230,47 @@ describe("simulation de matchs", () => {
         );
     });
 
+    it("capture un instantané complet et reproductible sur demande", () => {
+        const options: SimulationOptions = {
+            games: 1,
+            seed: 731,
+            maxTurns: 10,
+            profile1: "balanced",
+            profile2: "defensive",
+            decisionTraceLevel: "full",
+        };
+        const first = runSimulations(options).matches[0];
+        const second = runSimulations(options).matches[0];
+        const trace = first?.decisionTraces?.find(({ schemaVersion }) => schemaVersion === 2);
+        const repeatedTrace = second?.decisionTraces?.find(
+            ({ schemaVersion }) => schemaVersion === 2,
+        );
+
+        expect(trace?.schemaVersion).toBe(2);
+        expect(trace?.snapshot).toMatchObject({
+            schemaVersion: 2,
+            matchId: 1,
+            seed: 731,
+            turn: 1,
+            player: 1,
+            randomState: {
+                dice: expect.any(Number),
+                actions: { 1: expect.any(Number), 2: expect.any(Number) },
+            },
+        });
+        expect(trace?.snapshot).toEqual(repeatedTrace?.snapshot);
+        expect(trace?.candidates[0]?.action).toBeDefined();
+        expect(trace?.searchSummary).toMatchObject({
+            depthReached: expect.any(Number),
+            nodes: expect.any(Number),
+            workUnits: expect.any(Number),
+            nodeBudget: expect.any(Number),
+            interrupted: expect.any(Boolean),
+        });
+        expect(trace?.snapshot?.state.reserves[trace.player]).toBeDefined();
+        expect(first?.decisionTraces?.length).toBeGreaterThan(0);
+    });
+
     it("utilise la paire de profils correspondant à l’index global du match", () => {
         const result = runSimulations({
             games: 3,

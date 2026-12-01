@@ -11,7 +11,9 @@ import {
     applyStrategicAction,
     type StrategicDecisionContext,
 } from "../src/simulation/strategicDecision";
-import { getDiceOutcomes } from "../src/simulation/strategicActions";
+import { generateLegalStrategicActions, getDiceOutcomes } from "../src/simulation/strategicActions";
+import { findConfirmedImmediateWinMiss } from "../src/simulation/decisionErrorEvidence";
+import { decisionActionIdentity } from "../src/simulation/decisionActionIdentity";
 import { ADAPTIVE_SEARCH_PRESETS, allocateAdaptiveSearch } from "../src/simulation/adaptiveSearch";
 import { createStats, type MatchState } from "../src/simulation/matchState";
 import type { SearchBudget } from "../src/simulation/strategicSearchBudget";
@@ -174,6 +176,46 @@ it("partage le budget entre tous les candidats et conserve une décision si le t
     expect(context.state.statistics[1].searchNodes + allocation).toBeLessThanOrEqual(10);
 });
 
+it("enregistre la limite temporelle observée dans la trace", () => {
+    const context = createContext("minimax");
+    context.state.adaptiveSearchEnabled = false;
+    context.state.strategicTimeBudgetMs = 0;
+    context.state.reserves[1].attack = 2;
+    chooseStrategicAction(context, 1);
+    expect(context.state.decisionTraces?.[0]?.searchSummary?.limitReason).toBe("time");
+});
+
+it("distingue les candidats écartés à la racine sans changer la décision", () => {
+    const traced = createContext("minimax");
+    const ordinary = createContext("minimax");
+    for (const context of [traced, ordinary]) {
+        context.state.adaptiveSearchEnabled = false;
+        context.state.expectiminimaxConfig = { maxDepth: 1, branchWidth: 6, nodeBudget: 120 };
+        context.state.reserves[1].invocation = 3;
+    }
+    ordinary.state.decisionTraces = undefined;
+    traced.state.decisionTraceLevel = "detailed";
+
+    const selected = chooseStrategicAction(traced, 1);
+    expect(decisionActionIdentity(selected)).toBe(
+        decisionActionIdentity(chooseStrategicAction(ordinary, 1)),
+    );
+    const candidates = traced.state.decisionTraces?.[0]?.candidates ?? [];
+    expect(candidates.length).toBeGreaterThan(2);
+    expect(
+        candidates.some(
+            ({ rootSearchStatus }) =>
+                rootSearchStatus === "excludedBudget" || rootSearchStatus === "excludedQuiet",
+        ),
+    ).toBe(true);
+    expect(
+        candidates.every(({ rootSearchStatus }) => rootSearchStatus !== undefined),
+    ).toBe(true);
+    const trace = traced.state.decisionTraces?.[0];
+    if (trace?.searchScore !== undefined)
+        expect(trace.principalVariation?.steps[0]?.action).toBe(decisionActionIdentity(selected));
+});
+
 it("n'altère jamais l'état réel pendant la génération ou la recherche", () => {
     const context = createContext("minimax");
     addMonster(context, "attacker", "ghost", 1, 3, 3);
@@ -195,6 +237,36 @@ it("n'altère jamais l'état réel pendant la génération ou la recherche", () 
     }).toEqual(before);
 });
 
+it("capture les réponses adverses examinées sans modifier la décision", () => {
+    const makeContext = () => {
+        const context = createContext("minimax");
+        context.configuration = { ...context.configuration, diceCount: 0 };
+        context.state.adaptiveSearchEnabled = false;
+        context.state.expectiminimaxConfig = { maxDepth: 1, branchWidth: 2, nodeBudget: 2000 };
+        context.state.reserves[1].attack = 2;
+        context.state.reserves[2].attack = 2;
+        return context;
+    };
+    const expected = chooseStrategicAction(makeContext(), 1);
+    const context = makeContext();
+    const replies: { root: string; legal: boolean; player: PlayerId }[] = [];
+    context.onOpponentSearchAction = (root, branch, action) => {
+        replies.push({
+            root: decisionActionIdentity(root),
+            legal: generateLegalStrategicActions(
+                { ...branch, performance: undefined, shouldStop: undefined },
+                branch.state.currentPlayer,
+            ).some((legal) => decisionActionIdentity(legal) === decisionActionIdentity(action)),
+            player: branch.state.currentPlayer,
+        });
+    };
+    const actual = chooseStrategicAction(context, 1);
+    expect(decisionActionIdentity(actual)).toBe(decisionActionIdentity(expected));
+    expect(replies.length).toBeGreaterThan(0);
+    expect(replies.some(({ root }) => root === decisionActionIdentity(actual))).toBe(true);
+    expect(replies.every(({ legal, player }) => legal && player === 2)).toBe(true);
+});
+
 it("exécute une victoire immédiate sans consommer de budget de recherche", () => {
     const context = createContext("minimax");
     context.state.health[2] = 1;
@@ -206,6 +278,40 @@ it("exécute une victoire immédiate sans consommer de budget de recherche", () 
     expect(trace?.criticality).toBe("critical");
     expect(trace?.criticalityReasons).toContain("victoire immédiate disponible");
     expect(context.state.statistics[1].searchNodes).toBe(0);
+});
+
+it("confirme uniquement une fin de tour qui ignore une attaque légale immédiatement gagnante", () => {
+    const context = createContext("minimax");
+    context.state.health[2] = 1;
+    addMonster(context, "finisher", "ghost", 1, 7, 4);
+    context.state.reserves[1].attack = 1;
+    const legal = generateLegalStrategicActions(context, 1);
+    const before = structuredClone({
+        health: context.state.health,
+        monsters: context.state.monsters,
+        reserves: context.state.reserves,
+    });
+
+    const evidence = findConfirmedImmediateWinMiss(context, "endTurn", legal);
+    expect(evidence?.category).toBe("victoire immédiate ignorée");
+    expect(evidence?.winningAction).toBeDefined();
+    expect(findConfirmedImmediateWinMiss(context, evidence!.winningAction, legal)).toBeUndefined();
+    expect({
+        health: context.state.health,
+        monsters: context.state.monsters,
+        reserves: context.state.reserves,
+    }).toEqual(before);
+    context.state.health[2] = 2;
+    expect(findConfirmedImmediateWinMiss(context, "endTurn", legal)).toBeUndefined();
+    context.state.health[2] = 1;
+    context.state.reserves[1].attack = 0;
+    expect(
+        findConfirmedImmediateWinMiss(
+            context,
+            "endTurn",
+            generateLegalStrategicActions(context, 1),
+        ),
+    ).toBeUndefined();
 });
 
 it("réduit le calcul des positions calmes mais réserve du budget aux situations tactiques", () => {

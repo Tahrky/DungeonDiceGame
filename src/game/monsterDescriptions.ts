@@ -40,6 +40,7 @@ export function formatMonsterArmor(monster: Monster): string {
 
 export function describeMonsterTraits(monster: Monster): string[] {
     const traits: string[] = [];
+    if (monster.id === "thief") traits.push("Camouflage après une élimination");
     if (monster.canPassHostiles) traits.push("Fantomatique");
     if (monster.flying) traits.push("Volant");
     if (monster.highAltitude) traits.push("Haute altitude");

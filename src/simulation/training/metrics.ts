@@ -3,7 +3,12 @@ import type { GameConfiguration } from "../../game/gameConfiguration";
 import type { DiceReserve, PlayerId } from "../../types/GameTypes";
 import type { BotProfile, BotStrategyWeights } from "../../game/botStrategy";
 import { BOT_PROFILES } from "../../game/botStrategy";
-import type { MatchResult, SimulationBatchResult, SimulationOptions } from "../types";
+import type {
+    MatchResult,
+    PlayerSimulationStats,
+    SimulationBatchResult,
+    SimulationOptions,
+} from "../types";
 import { runSimulations } from "../simulator";
 
 const EVALUATION_BATCH_SIZE = 4;
@@ -51,7 +56,7 @@ export interface PairedScoreDifference {
     confidenceInterval: RateConfidenceInterval;
 }
 
-interface OutcomeAccumulator {
+export interface OutcomeAccumulator {
     matches: number;
     wins: number;
     draws: number;
@@ -63,7 +68,7 @@ interface OutcomeAccumulator {
     supportSummonsByMonster: Record<string, number>;
 }
 
-function createAccumulator(): OutcomeAccumulator {
+export function createAccumulator(): OutcomeAccumulator {
     return {
         matches: 0,
         wins: 0,
@@ -92,7 +97,7 @@ function getConfidenceInterval(wins: number, matches: number): RateConfidenceInt
     };
 }
 
-function createMetrics(accumulator: OutcomeAccumulator): TrainingOutcomeMetrics {
+export function createMetrics(accumulator: OutcomeAccumulator): TrainingOutcomeMetrics {
     const count = accumulator.matches;
     const average = (total: number) => (count === 0 ? 0 : total / count);
     const averages = (totals: Record<string, number>) =>
@@ -119,31 +124,51 @@ function createMetrics(accumulator: OutcomeAccumulator): TrainingOutcomeMetrics 
     };
 }
 
+export function addTrainingOutcome(
+    accumulator: OutcomeAccumulator,
+    winner: PlayerId | null,
+    turns: number,
+    stats: PlayerSimulationStats,
+    player: PlayerId,
+    supportMonsterIds: ReadonlySet<string>,
+    before?: PlayerSimulationStats,
+): number {
+    accumulator.matches++;
+    accumulator.totalTurns += turns;
+    accumulator.baseDamage += stats.baseDamage - (before?.baseDamage ?? 0);
+    if (winner === null) accumulator.draws++;
+    else if (winner === player) accumulator.wins++;
+    else accumulator.losses++;
+    for (const symbol of ["invocation", "attack", "movement"] as const) {
+        accumulator.resourcesSpent[symbol] +=
+            stats.symbolsSpent[symbol] - (before?.symbolsSpent[symbol] ?? 0);
+    }
+    for (const [monsterId, amount] of Object.entries(stats.summonedByMonster)) {
+        const additional = amount - (before?.summonedByMonster[monsterId] ?? 0);
+        accumulator.summonedByMonster[monsterId] =
+            (accumulator.summonedByMonster[monsterId] ?? 0) + additional;
+        if (supportMonsterIds.has(monsterId)) {
+            accumulator.supportSummonsByMonster[monsterId] =
+                (accumulator.supportSummonsByMonster[monsterId] ?? 0) + additional;
+        }
+    }
+    return winner === null ? 0.5 : winner === player ? 1 : 0;
+}
+
 function addMatch(
     accumulator: OutcomeAccumulator,
     result: MatchResult,
     player: PlayerId,
     supportMonsterIds: ReadonlySet<string>,
 ): number {
-    const stats = result.statistics[player];
-    accumulator.matches++;
-    accumulator.totalTurns += result.turns;
-    accumulator.baseDamage += stats.baseDamage;
-    if (result.winner === null) accumulator.draws++;
-    else if (result.winner === player) accumulator.wins++;
-    else accumulator.losses++;
-    for (const symbol of ["invocation", "attack", "movement"] as const) {
-        accumulator.resourcesSpent[symbol] += stats.symbolsSpent[symbol];
-    }
-    for (const [monsterId, amount] of Object.entries(stats.summonedByMonster)) {
-        accumulator.summonedByMonster[monsterId] =
-            (accumulator.summonedByMonster[monsterId] ?? 0) + amount;
-        if (supportMonsterIds.has(monsterId)) {
-            accumulator.supportSummonsByMonster[monsterId] =
-                (accumulator.supportSummonsByMonster[monsterId] ?? 0) + amount;
-        }
-    }
-    return result.winner === null ? 0.5 : result.winner === player ? 1 : 0;
+    return addTrainingOutcome(
+        accumulator,
+        result.winner,
+        result.turns,
+        result.statistics[player],
+        player,
+        supportMonsterIds,
+    );
 }
 
 export async function evaluateWeights(

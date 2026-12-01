@@ -21,9 +21,12 @@ import {
 } from "./strategicActions";
 import { allocateAdaptiveSearch } from "./adaptiveSearch";
 import { assessStrategicCriticality, type StrategicCriticality } from "./strategicCriticality";
-import { recordDecision, recordMetrics } from "./strategicDecisionTrace";
+import { createDecisionSnapshot, recordDecision, recordMetrics } from "./strategicDecisionTrace";
 import { budgetExhausted, type SearchBudget } from "./strategicSearchBudget";
+import type { RootSearchStatus } from "./decisionRootSearch";
+import { buildDecisionPrincipalVariation, type PrincipalSearchNode } from "./decisionPrincipalVariation";
 import { DEFAULT_CANDIDATE_DIVERSIFICATION } from "./strategicTypes";
+import { getStrategicContextCacheStats } from "../game/ai";
 import {
     actionFingerprint,
     createSearchOptimizationCounters,
@@ -127,6 +130,7 @@ function searchTurnTransition(
                 alpha,
                 beta,
                 budget,
+                nextPlayer !== rootPlayer,
             );
         probabilityTotal += probability;
     }
@@ -171,7 +175,6 @@ export function searchQuiescence(
         return evaluateActionPotential(context.state, context.board, player, context.performance);
     }
     const maximizing = context.state.currentPlayer === player;
-    let value = maximizing ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
     const tactical = quick.filter(isTacticalCandidate);
     if (tactical.length === 0) {
         return evaluateActionPotential(context.state, context.board, player, context.performance);
@@ -179,7 +182,7 @@ export function searchQuiescence(
     budget.quiescenceLeavesEligible++;
     budget.quiescenceSearchesTriggered++;
     const interruptedBefore = budget.quiescenceSearchesInterrupted;
-    value = evaluateActionPotential(context.state, context.board, player, context.performance);
+    let value = evaluateActionPotential(context.state, context.board, player, context.performance);
     if (maximizing) alpha = Math.max(alpha, value);
     else beta = Math.min(beta, value);
     const candidates = scorePreselectedCandidates(context, tactical, Math.min(3, tactical.length));
@@ -229,6 +232,7 @@ function searchTurn(
     alpha: number,
     beta: number,
     budget: SearchBudget,
+    firstOpponentAction = false,
 ): number {
     if (context.state.winner !== null) {
         budget.leafNodes++;
@@ -307,6 +311,7 @@ function searchTurn(
     );
     const equivalentStates = new Set<string>();
     let bestAction: string | undefined;
+    let principalNode: PrincipalSearchNode | undefined;
     const modeledOpponent = !maximizing && budget.optimizations.opponentModel !== "adversarial";
     const opponentResponses: { value: number; prior: number }[] = [];
     for (const [candidateIndex, candidate] of ordered.entries()) {
@@ -346,6 +351,7 @@ function searchTurn(
         if (reductionEligible) budget.optimizationCounters.lateMoveEligible++;
         const canReduce = reductionEligible;
         let evaluated: number;
+        let remainingAfter = actionsRemaining - 1;
         if (canReduce) {
             const reductionStartedAt = globalThis.performance.now();
             budget.optimizationCounters.lateMoveReductions++;
@@ -359,6 +365,7 @@ function searchTurn(
                 budget,
             );
             const verificationRequired = maximizing ? evaluated > alpha : evaluated < beta;
+            if (!verificationRequired) remainingAfter = 0;
             if (verificationRequired) {
                 const reducedValue = evaluated;
                 budget.optimizationCounters.lateMoveVerifications++;
@@ -395,10 +402,20 @@ function searchTurn(
                 budget,
             );
         }
+        if (firstOpponentAction && context.searchRootAction && !budget.interrupted) {
+            context.onOpponentSearchAction?.(
+                context.searchRootAction,
+                context,
+                candidate.action,
+                evaluated,
+            );
+        }
         if (maximizing) {
             if (evaluated > value) {
                 value = evaluated;
                 bestAction = actionFingerprint(candidate.action);
+                if (budget.principalNodes)
+                    principalNode = { action: candidate.action, remainingActions: remainingAfter };
             }
             alpha = Math.max(alpha, value);
         } else {
@@ -436,6 +453,12 @@ function searchTurn(
         if (modeledOpponent) {
             opponentResponses.push({ value: endTurnValue, prior: 0 });
         } else {
+            if (
+                budget.principalNodes &&
+                maximizing &&
+                (maximizing ? endTurnValue > value : endTurnValue < value)
+            )
+                principalNode = { action: null, remainingActions: 0 };
             value = maximizing ? Math.max(value, endTurnValue) : Math.min(value, endTurnValue);
         }
     }
@@ -443,6 +466,12 @@ function searchTurn(
         value = evaluateOpponentResponses(opponentResponses, budget.optimizations.opponentModel);
     }
     if (!budget.interrupted) {
+        if (
+            principalNode &&
+            budget.principalNodes &&
+            (budget.principalNodes.size < 4096 || budget.principalNodes.has(nodeKey))
+        )
+            budget.principalNodes.set(nodeKey, principalNode);
         if (bestAction) budget.memory.principalVariation.set(nodeKey, bestAction);
         if (budget.optimizations.transpositionTable) {
             storeTransposition(budget, cacheKey, {
@@ -473,7 +502,11 @@ function searchAction(
     const next = applyStrategicAction(context, context.state, candidate.action);
     if (!next) return Number.NEGATIVE_INFINITY;
     return searchTurn(
-        { ...context, state: next },
+        {
+            ...context,
+            state: next,
+            ...(context.onOpponentSearchAction ? { searchRootAction: candidate.action } : {}),
+        },
         player,
         depth,
         budget.actionsPerTurn,
@@ -492,8 +525,12 @@ function memoryPrincipalVariation(budget: SearchBudget, nodeKey: string): string
 export function chooseStrategicAction(
     context: StrategicDecisionContext,
     player: PlayerId,
+    options?: { ignoreTimeLimit?: boolean },
 ): StrategicBotAction | null {
+    const traceSnapshot =
+        context.state.decisionTraceLevel === "full" ? createDecisionSnapshot(context) : undefined;
     const startedAt = performance.now();
+    const contextCacheBefore = getStrategicContextCacheStats();
     const routeMetricsBefore = context.state.debug ? getRouteAnalysisPerformanceMetrics() : null;
     const profile = context.state.profiles[player];
     const configuredEngine = context.state.engines?.[player] ?? "heuristic";
@@ -519,10 +556,15 @@ export function chooseStrategicAction(
         transpositions: 0,
         cache: new Map(),
         deadline:
-            context.state.strategicTimeBudgetMs === undefined
+            options?.ignoreTimeLimit || context.state.strategicTimeBudgetMs === undefined
                 ? Number.POSITIVE_INFINITY
                 : startedAt + context.state.strategicTimeBudgetMs,
         interrupted: false,
+        ...(context.state.decisionTraces &&
+        (context.state.decisionTraceLevel === "detailed" ||
+            context.state.decisionTraceLevel === "full")
+            ? { principalNodes: new Map<string, PrincipalSearchNode>() }
+            : {}),
         performance: counters,
         branchWidth: nominalConfig.branchWidth,
         actionsPerTurn: context.state.maxStrategicActionsPerTurn ?? 24,
@@ -580,6 +622,7 @@ export function chooseStrategicAction(
                 ? {}
                 : { timeBudgetMs: context.state.strategicTimeBudgetMs }),
         });
+        if (options?.ignoreTimeLimit) delete allocation.timeBudgetMs;
         budget.nodeLimit = allocation.nodeBudget;
         budget.quiescenceNodeLimit = allocation.quiescenceNodeBudget;
         budget.quiescenceEnabled = allocation.quiescenceEnabled;
@@ -623,6 +666,12 @@ export function chooseStrategicAction(
 
     let selected: ScoredAction | null = candidates[0] ?? null;
     let selectedSearchScore: number | undefined;
+    const rootSearchScores = new Map<string, number>();
+    const rootSearchStatuses = context.state.decisionTraces
+        ? new Map<StrategicBotAction, RootSearchStatus>(
+              candidates.map(({ action }) => [action, "notRun"]),
+          )
+        : undefined;
     let maxDepth = 0;
     const immediateWin = criticality?.immediateWinAvailable
         ? candidates.find(
@@ -647,12 +696,27 @@ export function chooseStrategicAction(
                 pickIndex(context.state.actionRandom?.[player]?.() ?? 0, candidates.length)
             ] ?? selected;
     } else if (engine !== "heuristic") {
+        const quietRootLimit =
+            criticality?.level === "quiet" && criticality.decisionUncertainty < 0.75;
         const searchCandidates =
-            criticality?.level === "quiet" && criticality.decisionUncertainty < 0.75
+            quietRootLimit
                 ? candidates.slice(0, 1)
                 : budget.nodeLimit < 300
                   ? candidates.slice(0, 2)
                   : candidates;
+        if (rootSearchStatuses) {
+            const included = new Set(searchCandidates);
+            for (const candidate of candidates) {
+                rootSearchStatuses.set(
+                    candidate.action,
+                    included.has(candidate)
+                        ? "unreached"
+                        : quietRootLimit
+                          ? "excludedQuiet"
+                          : "excludedBudget",
+                );
+            }
+        }
         const targetDepth = allocation?.maxDepth ?? nominalConfig.maxDepth;
         const rootKey = createSearchCacheKey(
             context.state,
@@ -663,6 +727,7 @@ export function chooseStrategicAction(
             budget.interrupted = false;
             let iterationSelected: ScoredAction | null = null;
             let iterationScore = Number.NEGATIVE_INFINITY;
+            const iterationScores = new Map<string, number>();
             let completed = true;
             const previousBest = selected
                 ? actionFingerprint(selected.action)
@@ -683,6 +748,8 @@ export function chooseStrategicAction(
                 budget.optimizationCounters.principalVariationMovesUsed++;
             }
             for (const candidate of ordered) {
+                const previouslyCompleted =
+                    rootSearchStatuses?.get(candidate.action) === "completedIteration";
                 const score = searchAction(
                     decisionContext,
                     player,
@@ -693,9 +760,14 @@ export function chooseStrategicAction(
                     Number.POSITIVE_INFINITY,
                 );
                 if (budget.interrupted) {
+                    if (!previouslyCompleted)
+                        rootSearchStatuses?.set(candidate.action, "interrupted");
                     completed = false;
                     break;
                 }
+                if (!previouslyCompleted)
+                    rootSearchStatuses?.set(candidate.action, "partialIteration");
+                iterationScores.set(JSON.stringify(candidate.action), score);
                 if (score > iterationScore) {
                     iterationScore = score;
                     iterationSelected = candidate;
@@ -703,8 +775,14 @@ export function chooseStrategicAction(
                 alpha = Math.max(alpha, score);
             }
             if (completed && iterationSelected) {
+                for (const candidate of ordered)
+                    rootSearchStatuses?.set(candidate.action, "completedIteration");
                 selected = iterationSelected;
                 selectedSearchScore = iterationScore;
+                rootSearchScores.clear();
+                for (const [action, score] of iterationScores) {
+                    rootSearchScores.set(action, score);
+                }
                 budget.memory.principalVariation.set(
                     rootKey,
                     actionFingerprint(iterationSelected.action),
@@ -725,6 +803,17 @@ export function chooseStrategicAction(
     }
 
     const stats = context.state.statistics[player];
+    const contextCacheAfter = getStrategicContextCacheStats();
+    counters.contextCacheRequests = contextCacheAfter.requests - contextCacheBefore.requests;
+    counters.contextCacheHits = contextCacheAfter.hits - contextCacheBefore.hits;
+    counters.contextCacheMisses = contextCacheAfter.misses - contextCacheBefore.misses;
+    counters.contextCacheCollisions = contextCacheAfter.collisions - contextCacheBefore.collisions;
+    counters.contextKeyTimeMs = contextCacheAfter.keyTimeMs - contextCacheBefore.keyTimeMs;
+    counters.contextLookupTimeMs = contextCacheAfter.lookupTimeMs - contextCacheBefore.lookupTimeMs;
+    counters.contextCalculationTimeMs =
+        contextCacheAfter.calculationTimeMs - contextCacheBefore.calculationTimeMs;
+    counters.contextCalculationTimeSavedMs =
+        contextCacheAfter.calculationTimeSavedMs - contextCacheBefore.calculationTimeSavedMs;
     if (engine === "heuristic") {
         const baseline = evaluateActionPotential(context.state, context.board, player, counters);
         if (selected === null || selected.score < baseline + 0.001) selected = null;
@@ -816,6 +905,16 @@ export function chooseStrategicAction(
         counters.statesCloned +
         counters.evaluations;
     stats.searchWorkUnits += budget.workUnits;
+    stats.contextCacheRequests += counters.contextCacheRequests ?? 0;
+    stats.contextCacheHits += counters.contextCacheHits ?? 0;
+    stats.contextCacheMisses += counters.contextCacheMisses ?? 0;
+    stats.contextCacheCollisions += counters.contextCacheCollisions ?? 0;
+    if (context.state.debug) {
+        stats.contextKeyTimeMs += counters.contextKeyTimeMs ?? 0;
+        stats.contextLookupTimeMs += counters.contextLookupTimeMs ?? 0;
+        stats.contextCalculationTimeMs += counters.contextCalculationTimeMs ?? 0;
+        stats.contextCalculationTimeSavedMs += counters.contextCalculationTimeSavedMs ?? 0;
+    }
     stats.evaluationCacheHits += counters.evaluationCacheHits ?? 0;
     stats.evaluationCacheMisses += counters.evaluationCacheMisses ?? 0;
     if (context.state.debug) {
@@ -860,6 +959,41 @@ export function chooseStrategicAction(
         criticality,
         allocation,
         selectedSearchScore,
+        rootSearchScores,
+        traceSnapshot,
+        {
+            depthReached: maxDepth,
+            nodes: budget.nodes,
+            workUnits: budget.workUnits,
+            pruned: budget.pruned,
+            nodeBudget: budget.nodeLimit,
+            interrupted: budget.interrupted,
+            ...(budget.limitReason === undefined ? {} : { limitReason: budget.limitReason }),
+            ...(context.state.decisionTraceLevel === "detailed" ||
+            context.state.decisionTraceLevel === "full"
+                ? {
+                      workBreakdown: {
+                          candidateGenerated: counters.candidateGenerated,
+                          candidateScored: counters.candidateScored,
+                          statesCloned: counters.statesCloned,
+                          evaluations: counters.evaluations,
+                      },
+                  }
+                : {}),
+        },
+        rootSearchStatuses,
     );
+    if (selected && selectedSearchScore !== undefined && budget.principalNodes) {
+        const trace = context.state.decisionTraces?.at(-1);
+        if (trace)
+            trace.principalVariation = buildDecisionPrincipalVariation(
+                decisionContext,
+                player,
+                selected.action,
+                maxDepth,
+                budget.actionsPerTurn,
+                budget.principalNodes,
+            );
+    }
     return selected?.action ?? null;
 }

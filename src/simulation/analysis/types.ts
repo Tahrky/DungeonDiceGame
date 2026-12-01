@@ -77,6 +77,14 @@ export interface AnalyzablePlayerStats {
     averageBranchingFactor?: number;
     effectiveBranchingFactor?: number;
     searchWorkUnits?: number;
+    contextCacheRequests?: number;
+    contextCacheHits?: number;
+    contextCacheMisses?: number;
+    contextCacheCollisions?: number;
+    contextKeyTimeMs?: number;
+    contextLookupTimeMs?: number;
+    contextCalculationTimeMs?: number;
+    contextCalculationTimeSavedMs?: number;
     candidateCategoryCounts?: Record<string, number>;
     engineDecisionComparisons?: {
         identicalToHeuristic: number;
@@ -166,6 +174,14 @@ export interface AnalyzableMatch {
             transpositionLookupTimeMs: number;
             diversificationTimeMs: number;
             lateMoveTimeMs: number;
+            contextCacheRequests: number;
+            contextCacheHits: number;
+            contextCacheMisses: number;
+            contextCacheCollisions: number;
+            contextKeyTimeMs: number;
+            contextLookupTimeMs: number;
+            contextCalculationTimeMs: number;
+            contextCalculationTimeSavedMs: number;
         };
     }>;
 }

@@ -97,12 +97,19 @@ function createConversionCandidates(state: MatchState, player: PlayerId): Strate
 function createSummonCandidates(
     context: StrategicDecisionContext,
     player: PlayerId,
+    allPlacements = false,
 ): StrategicBotAction[] {
     const { state, configuration, board, deckMonsters } = context;
     if (getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer) {
         return [];
     }
-    const placements = findSummonPlacementChoices(state, board, player);
+    const placements = findSummonPlacementChoices(
+        state,
+        board,
+        player,
+        allPlacements ? Infinity : undefined,
+        allPlacements,
+    );
     return deckMonsters[player].flatMap((monster) => {
         if (
             !canSpend(state, player, "invocation", monster.cost) ||
@@ -158,11 +165,12 @@ export function createAttackCandidates(
 function createPhysicalActions(
     context: StrategicDecisionContext,
     player: PlayerId,
+    allPlacements = false,
 ): StrategicBotAction[] {
     const previousPlayer = context.state.currentPlayer;
     context.state.currentPlayer = player;
     const actions = [
-        ...createSummonCandidates(context, player),
+        ...createSummonCandidates(context, player, allPlacements),
         ...createMovementCandidates(context, player),
         ...createAttackCandidates(context, player),
     ];
@@ -262,6 +270,17 @@ function generateActions(
     return [
         ...createConversionCandidates(context.state, player),
         ...physical.filter((action) => canAffordPhysicalAction(context, player, action)),
+    ];
+}
+
+export function generateLegalStrategicActions(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): StrategicBotAction[] {
+    if (context.state.winner !== null || context.state.currentPlayer !== player) return [];
+    return [
+        ...createConversionCandidates(context.state, player),
+        ...createPhysicalActions(context, player, true),
     ];
 }
 

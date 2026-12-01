@@ -8,8 +8,9 @@ import { getCellLabel, getMonsterSpriteStyle, getTileClass } from "./simulationB
 type FinalMonster = AnalyzableMatch["finalMonsters"][number];
 
 interface SimulationBoardProps {
-    readonly match: AnalyzableMatch;
+    readonly match: Pick<AnalyzableMatch, "id" | "finalBoard" | "finalMonsters">;
     readonly configuration: SimulationAnalysisConfiguration;
+    readonly label?: string;
 }
 
 interface BoardCellProps {
@@ -105,7 +106,7 @@ function BoardCell({
     );
 }
 
-export function SimulationBoard({ match, configuration }: SimulationBoardProps) {
+export function SimulationBoard({ match, configuration, label }: SimulationBoardProps) {
     const { finalBoard } = match;
     const monsterSymbols = getUniqueMonsterSymbols(configuration.monsters);
     const monsterColors = new Map(
@@ -126,7 +127,7 @@ export function SimulationBoard({ match, configuration }: SimulationBoardProps) 
             <div
                 className="simulation-isometric-board"
                 role="grid"
-                aria-label={`Plateau final du match ${match.id}`}
+                aria-label={label ?? `Plateau final du match ${match.id}`}
                 style={{ width: boardWidth, height: boardHeight }}
             >
                 {finalBoard.rows.flatMap((row, y) =>

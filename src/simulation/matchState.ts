@@ -10,14 +10,18 @@ import type {
     MatchResult,
     PlayerSimulationStats,
     SimulationEvent,
+    SimulationOptions,
+    DecisionTurnProgress,
     TacticalDecisionTrace,
 } from "./types";
 import type { SearchOptimizationOptions } from "./searchOptimizations";
 import type { CandidateDiversificationOptions } from "./strategicTypes";
 import type { StrategicEvaluationConfiguration } from "../game/ai";
+import type { MonsterRole } from "../game/ai";
 
 export interface MatchState {
     turn: number;
+    maxTurns?: number;
     currentPlayer: PlayerId;
     startingPlayer?: PlayerId;
     debug?: boolean;
@@ -48,6 +52,7 @@ export interface MatchState {
     searchOptimizations?: Partial<SearchOptimizationOptions>;
     candidateDiversification?: Partial<CandidateDiversificationOptions>;
     evaluationConfiguration?: StrategicEvaluationConfiguration;
+    monsterRoleOverrides?: Record<string, Partial<Record<MonsterRole, number>>>;
     nextTurnDice?: {
         count: number;
         removeInvocationDiceWhenNoMonsters: boolean;
@@ -55,6 +60,15 @@ export interface MatchState {
     };
     strategyWeights?: Record<PlayerId, Readonly<BotStrategyWeights>>;
     decisionTraces?: TacticalDecisionTrace[];
+    decisionTraceLevel?: "none" | "light" | "detailed" | "full";
+    traceMatch?: {
+        id: number;
+        seed: number;
+        decks: Record<PlayerId, string[]>;
+        options: SimulationOptions;
+    };
+    diceRandomState?: number;
+    traceTurnProgress?: DecisionTurnProgress;
     profiles: Record<PlayerId, BotProfile>;
     engines?: Record<PlayerId, BotEngineType>;
     tactics: Record<PlayerId, BotTactic>;
@@ -74,7 +88,7 @@ export interface MatchState {
     statistics: Record<PlayerId, PlayerSimulationStats>;
     nextMonsterId: number;
     monstersKilledForVictory: number;
-    actionRandom?: Record<PlayerId, () => number>;
+    actionRandom?: Record<PlayerId, (() => number) & { getState?: () => number }>;
 }
 
 export function createStats(): PlayerSimulationStats {
@@ -150,6 +164,14 @@ export function createStats(): PlayerSimulationStats {
         transpositionLookupTimeMs: 0,
         diversificationTimeMs: 0,
         lateMoveTimeMs: 0,
+        contextCacheRequests: 0,
+        contextCacheHits: 0,
+        contextCacheMisses: 0,
+        contextCacheCollisions: 0,
+        contextKeyTimeMs: 0,
+        contextLookupTimeMs: 0,
+        contextCalculationTimeMs: 0,
+        contextCalculationTimeSavedMs: 0,
         engineDecisionComparisons: {
             identicalToHeuristic: 0,
             differentFromHeuristic: 0,
@@ -259,6 +281,8 @@ export function createStrategicSnapshot(
         tactics: state.tactics,
         currentPlayer: player,
         turn: state.turn,
+        ...(state.maxTurns === undefined ? {} : { maxTurns: state.maxTurns }),
+        ...(state.monsterRoleOverrides ? { monsterRoleOverrides: state.monsterRoleOverrides } : {}),
         ...(state.strategyWeights ? { strategyWeights: state.strategyWeights[player] } : {}),
         ...(state.evaluationConfiguration
             ? { evaluationConfiguration: state.evaluationConfiguration }
@@ -266,7 +290,7 @@ export function createStrategicSnapshot(
     };
 }
 
-export function getBlockedCells(state: MatchState, board: BoardDefinition): readonly Position[] {
+export function getBlockedCells(state: Pick<MatchState, "obstacles">, board: BoardDefinition): readonly Position[] {
     return state.obstacles?.length
         ? [...board.blockedCells, ...state.obstacles.map(({ position }) => position)]
         : board.blockedCells;

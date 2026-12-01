@@ -10,10 +10,7 @@ import {
 import { convertReservedSymbols, rollDieSymbol } from "../game/diceResources";
 import type { GameConfiguration } from "../game/gameConfiguration";
 import { getInvokedMonsterCount, opposingPlayer } from "../game/matchRules";
-import {
-    canUseActionThisTurn,
-    getMovementActionsPerTurn,
-} from "../game/monsterActions";
+import { canUseActionThisTurn, getMovementActionsPerTurn } from "../game/monsterActions";
 import type { DiceSymbol, Monster, PlayerId } from "../types/GameTypes";
 import { finishPlayerTurn, getLegalAttackCosts } from "./combat";
 import { getMonsterMovementCost, isMonsterAsleep } from "../game/statusEffects";
@@ -24,12 +21,14 @@ import { addEvent, getPlayerMonsters, type MatchState } from "./matchState";
 import { executeMovement } from "./movement";
 import type { BotAction } from "./botAction";
 import { chooseStrategicAction } from "./strategicDecision";
+import type { StrategicBotAction } from "./strategicTypes";
+import type { DecisionTurnProgress } from "./types";
 
 export interface PlayerTurnContext {
     state: MatchState;
     configuration: GameConfiguration;
     board: BoardDefinition;
-    random: () => number;
+    random: (() => number) & { getState?: () => number };
     decks: Record<PlayerId, string[]>;
     deckMonsters: Record<PlayerId, Monster[]>;
     strategyWeights: Record<PlayerId, Readonly<BotStrategyWeights>>;
@@ -49,14 +48,16 @@ function rollDice(
     const rolled = DICE.slice(0, configuration.diceCount).map((die) =>
         rollDieSymbol(die, excludeInvocation, (count) => Math.floor(random() * count)),
     );
+    state.diceRandomState = random.getState?.();
     for (const symbol of rolled) state.reserves[player][symbol]++;
     return rolled;
 }
 
 function getUsableMovementCosts(state: MatchState, player: PlayerId): number[] {
     return getPlayerMonsters(state, player)
-        .filter((monster) =>
-            !isMonsterAsleep(monster) &&
+        .filter(
+            (monster) =>
+                !isMonsterAsleep(monster) &&
                 canUseActionThisTurn(
                     monster.movementsUsedThisTurn,
                     getMovementActionsPerTurn(monster.monster),
@@ -112,18 +113,36 @@ export function createConversionDecider(
     };
 }
 
-function* decideActions(context: PlayerTurnContext, player: PlayerId): Generator<BotAction> {
+function* decideActions(
+    context: PlayerTurnContext,
+    player: PlayerId,
+    progress?: DecisionTurnProgress,
+    forcedAction?: StrategicBotAction | null,
+): Generator<BotAction> {
     const { state, configuration, board, deckMonsters } = context;
     const stats = state.statistics[player];
-    const { summoned, attacks, movements } = stats;
+    const { summoned, attacks, movements } = progress ?? stats;
     const strategicContext = { state, configuration, board, deckMonsters };
-    let decisions = 0;
-    const seenPositions = new Set<string>();
+    let decisions = progress?.decisions ?? 0;
+    const seenPositions = new Set(progress?.seenPositions);
+    let useForcedAction = forcedAction !== undefined;
+    let restoredDecision = progress !== undefined;
     while (state.winner === null && decisions < 100) {
         const before = createDecisionPositionKey(state, player);
-        if (seenPositions.has(before)) state.statistics[player].ineffectiveActions++;
+        if (!restoredDecision && seenPositions.has(before)) state.statistics[player].ineffectiveActions++;
         seenPositions.add(before);
-        const action = chooseStrategicAction(strategicContext, player);
+        restoredDecision = false;
+        if (state.decisionTraceLevel === "full") {
+            state.traceTurnProgress = {
+                decisions,
+                seenPositions: [...seenPositions],
+                summoned,
+                attacks,
+                movements,
+            };
+        }
+        const action = useForcedAction ? forcedAction : chooseStrategicAction(strategicContext, player);
+        useForcedAction = false;
         if (!action) break;
         yield action;
         decisions++;
@@ -218,6 +237,16 @@ export function* decidePlayerTurn(
     yield { type: "endTurn", player };
 }
 
+export function* decideRemainingPlayerTurn(
+    context: PlayerTurnContext,
+    player: PlayerId,
+    progress: DecisionTurnProgress,
+    forcedAction?: StrategicBotAction | null,
+): Generator<BotAction> {
+    yield* decideActions(context, player, progress, forcedAction);
+    yield { type: "endTurn", player };
+}
+
 export function decideNextAction(decider: Iterator<BotAction>): BotAction | null {
     const result = decider.next();
     return result.done ? null : result.value;
@@ -275,9 +304,14 @@ export function executeBotAction(context: PlayerTurnContext, action: BotAction):
     }
 }
 
-export function playPlayerTurn(context: PlayerTurnContext, player: PlayerId): void {
+export function playPlayerTurn(
+    context: PlayerTurnContext,
+    player: PlayerId,
+    onAction?: (action: BotAction) => void,
+): void {
     const decider = decidePlayerTurn(context, player);
     for (let action = decideNextAction(decider); action; action = decideNextAction(decider)) {
+        onAction?.(action);
         executeBotAction(context, action);
     }
 }

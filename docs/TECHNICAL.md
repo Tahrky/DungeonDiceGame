@@ -52,7 +52,7 @@ src/
   data/                     Configuration globale, définitions des monstres, dés, motifs et sprites
   game/                     Règles de domaine indépendantes du rendu
     ai/                     Évaluation stratégique, rôles, menaces et couverture des routes
-  persistence/              IndexedDB, sessions de jeu et lots de simulation reprenables
+  persistence/              IndexedDB, sessions, lots reprenables et scénarios décisionnels
   scenes/                   État de partie, actions, IA et orchestration Phaser
     game/                   Plateau, HUD, infobulles et vues des sprites
   simulation/               Simulateur hors ligne : tour, déploiement, déplacement, résultats
@@ -66,6 +66,11 @@ src/
   utils/                    Utilitaires génériques : maths, tas binaire, erreurs, gardes
 tests/                      Tests unitaires Vitest
 ```
+
+Le niveau des traces de décision, la bibliothèque de scénarios et les continuations
+contrefactuelles limitées sont décrits dans
+[`docs/ai/DECISION_ANALYSIS.md`](./ai/DECISION_ANALYSIS.md). Les captures complètes sont
+volumineuses ; leur rejeu utilise le simulateur et non l’interface de partie.
 
 ### Démarrage et rendu
 
@@ -150,10 +155,10 @@ Fermer les autres onglets du jeu évite qu’ils réécrivent leurs données. Le
 version actuellement servie ; il ne met pas à jour le dépôt Git et ne vide pas le cache HTTP du
 navigateur. Les autres données du site ne sont pas supprimées.
 
-| Donnée        | Stockage navigateur          | Détail                                  |
-| ------------- | ---------------------------- | --------------------------------------- |
+| Donnée        | Stockage navigateur          | Détail                                                |
+| ------------- | ---------------------------- | ----------------------------------------------------- |
 | Deck          | `dungeon-dice.deck`          | Nombre configuré d’identifiants de monstres distincts |
-| Configuration | `dungeon-dice.configuration` | Configuration versionnée (`version: 9`) |
+| Configuration | `dungeon-dice.configuration` | Configuration versionnée (`version: 9`)               |
 
 Si une valeur locale est absente, illisible ou invalide, le jeu utilise le deck ou la configuration
 par défaut. La configuration détermine notamment le nombre de dés, les points de vie de départ,

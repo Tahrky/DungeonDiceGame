@@ -7,11 +7,50 @@ import {
     analyzeSimulationData,
     calculateWilsonInterval,
     analyzeEvaluationCalibration,
+    analyzeConversionOutcomes,
     parseSimulationData,
 } from "../src/simulation/analysis";
 import { runSimulations } from "../src/simulation/simulator";
 
 describe("analyse des résultats de simulation", () => {
+    it("relie chaque conversion à la première action productive du même tour", () => {
+        const outcomes = analyzeConversionOutcomes([
+            {
+                history: [
+                    {
+                        turn: 1,
+                        player: 1,
+                        type: "strategy",
+                        description: "Conversion tactique : attack + attack vers invocation.",
+                    },
+                    {
+                        turn: 1,
+                        player: 1,
+                        type: "invocation",
+                        description: "Invocation utile.",
+                    },
+                    {
+                        turn: 2,
+                        player: 1,
+                        type: "strategy",
+                        description: "Conversion tactique : invocation + movement vers attack.",
+                    },
+                    {
+                        turn: 2,
+                        player: 1,
+                        type: "turnEnd",
+                        description: "Fin du tour.",
+                    },
+                ],
+            } as never,
+        ]);
+
+        expect(outcomes.map(({ targetSymbol, followedBy }) => [targetSymbol, followedBy])).toEqual([
+            ["invocation", "summon"],
+            ["attack", "none"],
+        ]);
+    });
+
     it("mesure la cohérence directionnelle sans convertir un score en probabilité", () => {
         const metrics = analyzeEvaluationCalibration([
             {

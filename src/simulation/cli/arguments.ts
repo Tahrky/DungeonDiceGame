@@ -11,6 +11,7 @@ import {
 import { ALL_WEIGHT_GROUPS, type BotWeightGroup, type TrainingMode } from "../training/versioning";
 import { SEARCH_OPTIMIZATION_MODES, type SearchOptimizationMode } from "../searchOptimizations";
 import {
+    DEFAULT_STRATEGIC_CONTEXT_FEATURES,
     DEFAULT_STRATEGIC_EVALUATION_WEIGHTS,
     STRATEGIC_EVALUATION_COMPONENTS,
 } from "../../game/ai";
@@ -27,6 +28,7 @@ const SIMULATION_OPTIONS = new Set([
     "--output",
     "--strategy-weights",
     "--record-decisions",
+    "--decision-trace-level",
     "--measure-turns",
     "--lightweight",
     "--aggregate",
@@ -61,6 +63,8 @@ const SIMULATION_OPTIONS = new Set([
     "--experimental-evaluation",
     "--experimental-evaluation-player",
     "--opponent-model",
+    "--evaluation-features-off",
+    "--context-cache",
     "--training-profiles",
     "--training-seeds",
     "--validation-seeds",
@@ -231,6 +235,13 @@ export function parseSimulationArguments(
         ? readIntegerOption(args, "--experimental-evaluation-player", 1, 1, 2)
         : undefined;
     const opponentModelValue = getOptionalValue(args, "--opponent-model");
+    const decisionTraceLevel = getOptionalValue(args, "--decision-trace-level");
+    if (
+        decisionTraceLevel !== undefined &&
+        !["none", "light", "detailed", "full"].includes(decisionTraceLevel)
+    ) {
+        throw new Error("--decision-trace-level doit être none, light, detailed ou full.");
+    }
     if (
         opponentModelValue !== undefined &&
         opponentModelValue !== "adversarial" &&
@@ -243,7 +254,32 @@ export function parseSimulationArguments(
         mode: "decomposed" as const,
         weights: { ...DEFAULT_STRATEGIC_EVALUATION_WEIGHTS },
         enabledComponents: [...STRATEGIC_EVALUATION_COMPONENTS],
+        contextFeatures: { ...DEFAULT_STRATEGIC_CONTEXT_FEATURES },
+        contextCacheMode: "off" as "off" | "on" | "verify",
     };
+    const contextCacheMode = getOptionalValue(args, "--context-cache");
+    if (
+        contextCacheMode !== undefined &&
+        contextCacheMode !== "off" &&
+        contextCacheMode !== "on" &&
+        contextCacheMode !== "verify"
+    ) {
+        throw new Error("--context-cache doit être off, on ou verify.");
+    }
+    experimentalEvaluation.contextCacheMode = (contextCacheMode ?? "off") as
+        "off" | "on" | "verify";
+    const disabledEvaluationFeatures =
+        getOptionalValue(args, "--evaluation-features-off")
+            ?.split(",")
+            .map((value) => value.trim()) ?? [];
+    for (const feature of disabledEvaluationFeatures) {
+        if (!(feature in experimentalEvaluation.contextFeatures)) {
+            throw new Error(`Composante contextuelle inconnue : ${feature}.`);
+        }
+        experimentalEvaluation.contextFeatures[
+            feature as keyof typeof experimentalEvaluation.contextFeatures
+        ] = false;
+    }
     const options: SimulationOptions = {
         games: readIntegerOption(args, "--games", SIMULATION_CLI_DEFAULTS.games, 1, 10000),
         seed: readIntegerOption(
@@ -303,6 +339,11 @@ export function parseSimulationArguments(
                   },
               }),
         recordDecisionTraces: args.includes("--record-decisions"),
+        ...(decisionTraceLevel === undefined
+            ? {}
+            : {
+                  decisionTraceLevel: decisionTraceLevel as SimulationOptions["decisionTraceLevel"],
+              }),
         measureTurnDurations: args.includes("--measure-turns"),
         lightweight: args.includes("--lightweight"),
         aggregate: args.includes("--aggregate"),

@@ -6,10 +6,19 @@ import {
     evaluateStrategicStateDecomposed,
     type StrategicEvaluationConfiguration,
     type StrategicSnapshot,
+    analyzeTerritory,
+    detectMonsterRoles,
+    analyzeSynergy,
+    analyzeStrategicContext,
+    clearStrategicContextCache,
+    getStrategicContextCacheStats,
+    resetStrategicContextCacheStats,
 } from "../src/game/ai";
 import { createEmptyDiceReserve } from "../src/game/diceResources";
 import { evaluateStrategicState } from "../src/game/ai";
 import { parseBotDecisionOptions } from "../src/game/botConfiguration";
+import { createPlacedMonster } from "../src/game/monsterActions";
+import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 
 function snapshot(health: StrategicSnapshot["health"] = { 1: 4, 2: 4 }): StrategicSnapshot {
     return {
@@ -147,5 +156,195 @@ describe("strategic evaluation", () => {
                 },
             }),
         ).toBeNull();
+    });
+
+    it("increases the marginal cost as a base approaches destruction", () => {
+        const full = evaluateStrategicStateDecomposed(
+            snapshot({ 1: 4, 2: 4 }),
+            configuration(["base"]),
+        ).components.base.contribution;
+        const wounded = evaluateStrategicStateDecomposed(
+            snapshot({ 1: 3, 2: 4 }),
+            configuration(["base"]),
+        ).components.base.contribution;
+        const critical = evaluateStrategicStateDecomposed(
+            snapshot({ 1: 2, 2: 4 }),
+            configuration(["base"]),
+        ).components.base.contribution;
+
+        expect(Math.abs(critical - wounded)).toBeGreaterThan(Math.abs(wounded - full));
+    });
+
+    it("detects multi-role monsters and legal support synergy", () => {
+        const monsters = getDefaultGameConfiguration().monsters;
+        const priest = monsters.find(({ id }) => id === "priest")!;
+        const knight = monsters.find(({ id }) => id === "black-knight")!;
+        const ghost = monsters.find(({ id }) => id === "ghost")!;
+        const priestRoles = detectMonsterRoles(priest);
+
+        expect(priestRoles.dominantRoles).toContain("support");
+        expect(detectMonsterRoles(knight).dominantRoles).toContain("tank");
+        expect(detectMonsterRoles(ghost).dominantRoles).toContain("mobile");
+
+        const placedPriest = createPlacedMonster(
+            "priest",
+            priest,
+            1,
+            { x: 2, y: 2 },
+            [{ x: 2, y: 2 }],
+            1,
+        );
+        const placedGhost = createPlacedMonster(
+            "ghost",
+            ghost,
+            1,
+            { x: 3, y: 2 },
+            [{ x: 3, y: 2 }],
+            1,
+        );
+        const state = {
+            ...snapshot(),
+            monsters: [placedPriest, placedGhost],
+        };
+
+        expect(analyzeSynergy(state, 1)).toBeGreaterThan(0);
+    });
+
+    it("derives territorial chokepoints from board connectivity", () => {
+        const board = {
+            ...createCustomBoard(9, 9),
+            blockedCells: [
+                { x: 0, y: 4 },
+                { x: 1, y: 4 },
+                { x: 2, y: 4 },
+                { x: 3, y: 4 },
+                { x: 5, y: 4 },
+                { x: 6, y: 4 },
+                { x: 7, y: 4 },
+                { x: 8, y: 4 },
+            ],
+        };
+        const state = snapshot();
+        state.board = board;
+
+        const territory = analyzeTerritory(state);
+
+        expect(territory.accessibleCells).toBe(73);
+        expect(territory.articulationPoints).toBeGreaterThan(0);
+    });
+
+    it("reduces future potential when the end of the match approaches", () => {
+        const early = snapshot();
+        early.reserves[1].movement = 2;
+        early.maxTurns = 10;
+        early.turn = 2;
+        const ghost = getDefaultGameConfiguration().monsters.find(({ id }) => id === "ghost")!;
+        early.monsters = [
+            createPlacedMonster("future", ghost, 1, { x: 3, y: 4 }, [{ x: 3, y: 4 }], 1),
+        ];
+        const late = {
+            ...early,
+            turn: 9,
+            reserves: {
+                1: { ...early.reserves[1] },
+                2: { ...early.reserves[2] },
+            },
+        };
+        const config = configuration(["futurePotential"]);
+
+        expect(
+            evaluateStrategicStateDecomposed(early, config).components.futurePotential.contribution,
+        ).toBeGreaterThan(
+            evaluateStrategicStateDecomposed(late, config).components.futurePotential.contribution,
+        );
+    });
+
+    it("reuses objective contexts across profiles without changing evaluations", () => {
+        clearStrategicContextCache();
+        resetStrategicContextCacheStats();
+        const state = snapshot({ 1: 4, 2: 3 });
+        state.monsters = [
+            createPlacedMonster(
+                "unit",
+                getDefaultGameConfiguration().monsters.find(({ id }) => id === "ghost")!,
+                1,
+                { x: 2, y: 4 },
+                [{ x: 2, y: 4 }],
+                1,
+            ),
+        ];
+
+        const first = analyzeStrategicContext(state, "on");
+        const second = analyzeStrategicContext({ ...state, profile: "offensive" }, "on");
+        const stats = getStrategicContextCacheStats();
+
+        expect(second).toEqual(first);
+        expect(stats.hits).toBe(1);
+        expect(stats.misses).toBe(1);
+    });
+
+    it("invalidates context keys for objective position fields only", () => {
+        clearStrategicContextCache();
+        resetStrategicContextCacheStats();
+        const state = snapshot();
+
+        analyzeStrategicContext(state, "on");
+        analyzeStrategicContext({ ...state, health: { 1: 3, 2: 4 } }, "on");
+        const resourceIndependent = analyzeStrategicContext(
+            {
+                ...state,
+                reserves: {
+                    1: { invocation: 1, attack: 0, movement: 0 },
+                    2: { ...state.reserves[2] },
+                },
+            },
+            "on",
+        );
+        const monster = createPlacedMonster(
+            "moved",
+            getDefaultGameConfiguration().monsters.find(({ id }) => id === "ghost")!,
+            1,
+            { x: 3, y: 4 },
+            [{ x: 3, y: 4 }],
+            1,
+        );
+        analyzeStrategicContext({ ...state, monsters: [monster] }, "on");
+
+        expect(resourceIndependent).toEqual(analyzeStrategicContext(state, "on"));
+        expect(getStrategicContextCacheStats().misses).toBe(3);
+    });
+
+    it("produces identical decompositions with cache off, on and verify", () => {
+        clearStrategicContextCache();
+        const state = snapshot({ 1: 4, 2: 2 });
+        const base = configuration(["base", "positioning", "military"]);
+        const withoutCache = evaluateStrategicStateDecomposed(state, {
+            ...base,
+            contextCacheMode: "off",
+        });
+        const withCache = evaluateStrategicStateDecomposed(state, {
+            ...base,
+            contextCacheMode: "on",
+        });
+        const verified = evaluateStrategicStateDecomposed(state, {
+            ...base,
+            contextCacheMode: "verify",
+        });
+
+        expect(withCache).toEqual(withoutCache);
+        expect(verified).toEqual(withoutCache);
+    });
+
+    it("bounds dynamic context memory with LRU eviction", () => {
+        clearStrategicContextCache();
+        resetStrategicContextCacheStats();
+        const state = snapshot();
+        for (let turn = 1; turn <= 1030; turn++) {
+            analyzeStrategicContext({ ...state, turn }, "on");
+        }
+        const stats = getStrategicContextCacheStats();
+
+        expect(stats.entries).toBeLessThanOrEqual(1024);
+        expect(stats.evictions).toBeGreaterThan(0);
     });
 });

@@ -6,6 +6,7 @@ import type { PlayerId, PlacedMonster } from "../../types/GameTypes";
 import { livingMonsters } from "./common";
 import { getOffenseValue, getSupportValue } from "./monsterValue";
 import type { StrategicSnapshot } from "./types";
+import { analyzeStrategicContext, type StrategicContextAnalysis } from "./strategicContext";
 
 export const STRATEGIC_EVALUATION_COMPONENTS = [
     "base",
@@ -24,7 +25,29 @@ export interface StrategicEvaluationConfiguration {
     mode: "historical" | "decomposed";
     weights: StrategicEvaluationWeights;
     enabledComponents: readonly StrategicEvaluationComponent[];
+    contextFeatures?: Readonly<StrategicContextFeatures>;
+    contextCacheMode?: "off" | "on" | "verify";
 }
+
+export interface StrategicContextFeatures {
+    territory: boolean;
+    roles: boolean;
+    synergies: boolean;
+    nonLinearBase: boolean;
+    contextualRisk: boolean;
+    endgameAcceleration: boolean;
+}
+
+export const DEFAULT_STRATEGIC_CONTEXT_FEATURES: Readonly<StrategicContextFeatures> = Object.freeze(
+    {
+        territory: true,
+        roles: true,
+        synergies: false,
+        nonLinearBase: true,
+        contextualRisk: true,
+        endgameAcceleration: true,
+    },
+);
 
 export interface StrategicEvaluationContribution {
     raw: number;
@@ -36,6 +59,7 @@ export interface StrategicEvaluationBreakdown {
     terminal: number;
     components: Record<StrategicEvaluationComponent, StrategicEvaluationContribution>;
     total: number;
+    context?: StrategicContextAnalysis;
 }
 
 export const DEFAULT_STRATEGIC_EVALUATION_WEIGHTS: Readonly<StrategicEvaluationWeights> =
@@ -50,6 +74,7 @@ export const DEFAULT_STRATEGIC_EVALUATION_CONFIGURATION: Readonly<StrategicEvalu
         mode: "historical",
         weights: DEFAULT_STRATEGIC_EVALUATION_WEIGHTS,
         enabledComponents: STRATEGIC_EVALUATION_COMPONENTS,
+        contextFeatures: DEFAULT_STRATEGIC_CONTEXT_FEATURES,
     });
 
 const TERMINAL_SCORE = 100_000;
@@ -157,6 +182,8 @@ function futureValue(snapshot: StrategicSnapshot, player: PlayerId): number {
 
 function componentValues(
     snapshot: StrategicSnapshot,
+    configuration: StrategicEvaluationConfiguration,
+    context: StrategicContextAnalysis,
 ): Record<StrategicEvaluationComponent, number> {
     const player = snapshot.currentPlayer;
     const opponent = opposingPlayer(player);
@@ -184,29 +211,72 @@ function componentValues(
         );
     const ownThreat = affordableThreat(snapshot, player, opponent);
     const enemyThreat = affordableThreat(snapshot, opponent, player);
+    const features = {
+        ...DEFAULT_STRATEGIC_CONTEXT_FEATURES,
+        ...configuration.contextFeatures,
+    };
+    const ownBaseRisk = (1 - ownBaseHealth / Math.max(1, snapshot.initialHealth)) ** 2;
+    const enemyBaseRisk = (1 - enemyBaseHealth / Math.max(1, snapshot.initialHealth)) ** 2;
+    const profileDefense =
+        snapshot.profile === "defensive" || snapshot.tactics[player] === "defense"
+            ? 1.25
+            : snapshot.profile === "offensive" || snapshot.tactics[player] === "offense"
+              ? 0.85
+              : 1;
+    const riskMultiplier =
+        context.riskLevel === "comeback" ? 1.2 : context.riskLevel === "protect" ? 0.9 : 1;
+    const endgameMultiplier =
+        context.turnsRemaining === null
+            ? 1
+            : Math.max(0.15, Math.min(1, context.turnsRemaining / 5));
 
     return {
         base:
-            normalizedDifference(ownBaseHealth, enemyBaseHealth, snapshot.initialHealth) +
+            (features.nonLinearBase
+                ? enemyBaseRisk - ownBaseRisk
+                : normalizedDifference(ownBaseHealth, enemyBaseHealth, snapshot.initialHealth)) +
             normalizedDifference(ownThreat.base, enemyThreat.base, 6) * 0.5,
-        military: normalizedDifference(ownArmy, enemyArmy, Math.max(ownArmy, enemyArmy, 8)),
-        positioning: normalizedDifference(ownPosition, enemyPosition, 12),
-        offense: normalizedDifference(ownThreat.units, enemyThreat.units, 12),
-        defense: normalizedDifference(
-            defenseValue(snapshot, player),
-            defenseValue(snapshot, opponent),
-            8,
+        military:
+            normalizedDifference(ownArmy, enemyArmy, Math.max(ownArmy, enemyArmy, 8)) +
+            (features.synergies
+                ? normalizedDifference(context.synergy[player], context.synergy[opponent], 5) * 0.2
+                : 0) +
+            (features.roles
+                ? normalizedDifference(
+                      new Set(context.roles[player].flatMap(({ dominantRoles }) => dominantRoles))
+                          .size,
+                      new Set(context.roles[opponent].flatMap(({ dominantRoles }) => dominantRoles))
+                          .size,
+                      4,
+                  ) * 0.1
+                : 0),
+        positioning: normalizedDifference(
+            ownPosition +
+                (features.territory ? context.territory.territorialScore[player] * 0.75 : 0),
+            enemyPosition +
+                (features.territory ? context.territory.territorialScore[opponent] * 0.75 : 0),
+            14,
         ),
+        offense:
+            normalizedDifference(ownThreat.units, enemyThreat.units, 12) *
+            (features.contextualRisk ? riskMultiplier : 1),
+        defense:
+            normalizedDifference(
+                defenseValue(snapshot, player),
+                defenseValue(snapshot, opponent),
+                8,
+            ) * (features.contextualRisk ? profileDefense : 1),
         economy: normalizedDifference(
             economyValue(snapshot, player),
             economyValue(snapshot, opponent),
             6,
         ),
-        futurePotential: normalizedDifference(
-            futureValue(snapshot, player),
-            futureValue(snapshot, opponent),
-            6,
-        ),
+        futurePotential:
+            normalizedDifference(
+                futureValue(snapshot, player),
+                futureValue(snapshot, opponent),
+                6,
+            ) * (features.endgameAcceleration ? endgameMultiplier : 1),
     };
 }
 
@@ -222,7 +292,8 @@ export function evaluateStrategicStateDecomposed(
             : snapshot.health[player] <= 0
               ? -TERMINAL_SCORE
               : 0;
-    const values = componentValues(snapshot);
+    const context = analyzeStrategicContext(snapshot, configuration.contextCacheMode ?? "off");
+    const values = componentValues(snapshot, configuration, context);
     const components = Object.fromEntries(
         STRATEGIC_EVALUATION_COMPONENTS.map((component) => {
             const enabled = configuration.enabledComponents.includes(component);
@@ -240,5 +311,6 @@ export function evaluateStrategicStateDecomposed(
                 (total, component) => total + components[component].contribution,
                 0,
             ),
+        context,
     };
 }
