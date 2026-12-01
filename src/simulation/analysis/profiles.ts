@@ -21,7 +21,7 @@ export function analyzeProfileData(data: SimulationData, profile: BotProfile): P
         matchCount++;
         totalTurns += match.turns;
         turns.set(match.turns, (turns.get(match.turns) ?? 0) + 1);
-        if (match.history.length === 0) hasDetailedHistory = false;
+        if (!match.history?.length) hasDetailedHistory = false;
         addMatchMonsterStatistics(statistics, match, players);
 
         if (match.winner === null) {

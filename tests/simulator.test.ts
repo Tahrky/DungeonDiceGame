@@ -131,32 +131,38 @@ describe("simulation de matchs", () => {
         expect(result.options).not.toHaveProperty("lightResults");
     });
 
-    it("supprime uniquement l’historique en mode léger", () => {
+    it("conserve l’analyse et les traces tout en omettant l’état final en mode léger", () => {
         const options: SimulationOptions = {
             games: 1,
             seed: 42,
             maxTurns: 3,
             profile1: "balanced",
             profile2: "balanced",
+            recordDecisionTraces: true,
+            decisionTraceLevel: "light",
         };
         const normal = runSimulations(options).matches[0];
-        const light = runSimulations({ ...options, lightweight: true }).matches[0];
+        const lightBatch = runSimulations({ ...options, lightweight: true });
+        const light = lightBatch.matches[0];
         if (!normal || !light) throw new Error("Matchs de test attendus.");
 
-        expect(light.history).toEqual([]);
+        expect(light).not.toHaveProperty("finalBoard");
+        expect(light).not.toHaveProperty("finalMonsters");
+        expect(light).not.toHaveProperty("history");
         expect({
             winner: light.winner,
             turns: light.turns,
             statistics: light.statistics,
-            finalMonsters: light.finalMonsters,
             remainingResources: light.remainingResources,
+            decisionTraces: light.decisionTraces,
         }).toEqual({
             winner: normal.winner,
             turns: normal.turns,
             statistics: normal.statistics,
-            finalMonsters: normal.finalMonsters,
             remainingResources: normal.remainingResources,
+            decisionTraces: normal.decisionTraces,
         });
+        expect(parseSimulationData(lightBatch)).not.toBeNull();
     });
 
     it("ne conserve que les records compacts en mode agrégé", () => {

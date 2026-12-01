@@ -387,6 +387,38 @@ Le gain global n’est donc net qu’en Heuristic; la variation est dans le brui
 Cette optimisation reste un gain local et non une accélération générale. Les actions, budgets
 stratégiques et décisions restent inchangés.
 
+### Campagne navigateur : 660 matchs
+
+Le parcours React avec quatre Web Workers a été mesuré avant et après l’allègement, avec les mêmes
+110 confrontations ordonnées de profils, six confrontations de moteurs, une répétition, la seed
+`838050642`, les traces légères, la recherche adaptative et les budgets configurés. Il s’agit d’un
+seul relevé par version, pas d’une médiane.
+
+| Mesure | Avant | Après |
+| --- | ---: | ---: |
+| Durée | 8 min 47 s | 6 min 11 s |
+| Débit | 1,25 match/s | 1,78 match/s |
+| Taille de l’export | 120,28 MB | 116,89 MB |
+
+Le temps observé baisse de 29,6 % (débit supérieur de 42,1 %). Le résultat compact omet les plateaux
+finaux, les monstres finaux et l’historique non demandé; l’analyse des statistiques et les traces de
+décision restent disponibles. Les workers reçoivent options et configuration une seule fois, les
+résultats partiels ne répètent plus ces métadonnées et les notifications de progression sont
+regroupées. Les symboles de monstres sont préparés une seule fois par lot; le plafond reste fixé à
+quatre workers. Aucune mesure mémoire comparable n’a été obtenue : la heap de la page inclut les
+résultats analysés mais pas les heaps des workers, et la taille JSON seule ne mesure pas le pic
+mémoire du tournoi.
+
+Les identifiants, seeds, profils, moteurs, decks et positions de départ concordent pour les 660
+matchs. En revanche, seuls 183 résultats ont aussi des statistiques et traces identiques au relevé
+initial; 36 vainqueurs diffèrent. Les options et budgets configurés n’ont pas changé. Les décisions
+de recherche sont toutefois sensibles aux budgets en temps réel : les traces passent de 12 664
+interruptions par temps à 4 555, tandis que le travail de recherche agrégé passe de 23,67 à 29,85
+millions de work units (+26,1 %). La génération de candidats est la composante dominante
+(18,59 → 23,73 millions); les recherches terminent plus souvent davantage de travail dans leur
+fenêtre temporelle. Une seed ne garantit donc pas une comparaison bit à bit quand un budget mural
+est actif; ces deux campagnes mesurent aussi des décisions de recherche différentes.
+
 ### Analyse des routes et coordination défensive
 
 `src/game/routeAnalysis.ts` analyse les routes potentielles sur la grille, leurs alternatives proches

@@ -5,6 +5,7 @@ import {
     type BotProfile,
     type ProfilePair,
     type SimulationBatchResult,
+    type SimulationChunkResult,
     type SimulationOptions,
     type EnginePair,
 } from "./types";
@@ -42,11 +43,17 @@ export interface SimulationChunk {
     readonly games: number;
 }
 
-export interface SimulationWorkerRequest {
-    readonly options: SimulationOptions;
-    readonly configuration: GameConfiguration;
-    readonly startIndex: number;
-}
+export type SimulationWorkerRequest =
+    | {
+          readonly type: "initialize";
+          readonly options: SimulationOptions;
+          readonly configuration: GameConfiguration;
+      }
+    | {
+          readonly type: "run";
+          readonly startIndex: number;
+          readonly games: number;
+      };
 
 export type SimulationWorkerResponse =
     | {
@@ -59,7 +66,7 @@ export type SimulationWorkerResponse =
     | {
           readonly type: "complete";
           readonly startIndex: number;
-          readonly result: SimulationBatchResult;
+          readonly result: SimulationChunkResult;
       }
     | {
           readonly type: "error";

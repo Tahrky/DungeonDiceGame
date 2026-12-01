@@ -32,8 +32,10 @@ function formatActionDiagnostics(stats: AnalyzableMatch["statistics"][1]): strin
 }
 
 export function MatchDetails({ match, configuration }: MatchDetailsProps) {
-    const visibleHistory = match.history.slice(-MAX_VISIBLE_EVENTS);
-    const hasDetailedHistory = match.history.length > 0;
+    const history = match.history ?? [];
+    const visibleHistory = history.slice(-MAX_VISIBLE_EVENTS);
+    const hasDetailedHistory = history.length > 0;
+    const finalBoard = match.finalBoard;
     const hasActionDiagnostics = PLAYER_IDS.some(
         (player) => match.statistics[player].turnsWithoutUsefulAction !== undefined,
     );
@@ -65,8 +67,21 @@ export function MatchDetails({ match, configuration }: MatchDetailsProps) {
                     {formatActionDiagnostics(match.statistics[2])}
                 </p>
             )}
-            <SimulationBoard match={match} configuration={configuration} />
-            {match.finalMonsters.length > 0 && (
+            {finalBoard ? (
+                <SimulationBoard
+                    match={{
+                        id: match.id,
+                        finalBoard,
+                        finalMonsters: match.finalMonsters,
+                    }}
+                    configuration={configuration}
+                />
+            ) : (
+                <p className="simulation-description">
+                    Le plateau final et la liste des monstres ne sont pas conservés en mode léger.
+                </p>
+            )}
+            {(match.finalMonsters?.length ?? 0) > 0 && (
                 <div className="simulation-table-wrap">
                     <h4>Monstres en fin de match</h4>
                     <SortableTable
@@ -80,7 +95,7 @@ export function MatchDetails({ match, configuration }: MatchDetailsProps) {
                 <h4>Historique du match</h4>
                 {hasDetailedHistory ? (
                     <>
-                        {match.history.length > visibleHistory.length && (
+                        {history.length > visibleHistory.length && (
                             <p className="simulation-description">
                                 Les {MAX_VISIBLE_EVENTS} événements les plus récents sont affichés.
                                 Le JSON conserve l’historique complet.

@@ -145,9 +145,9 @@ export interface AnalyzableMatch {
     turns: number;
     statistics: Record<PlayerId, AnalyzablePlayerStats>;
     remainingResources: Record<PlayerId, DiceReserve>;
-    finalBoard: FinalBoard;
-    finalMonsters: AnalyzableFinalMonster[];
-    history: SimulationEvent[];
+    finalBoard?: FinalBoard;
+    finalMonsters?: AnalyzableFinalMonster[];
+    history?: SimulationEvent[];
     decisionTraces?: Array<{
         turn: number;
         player: PlayerId;

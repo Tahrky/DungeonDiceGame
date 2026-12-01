@@ -8,7 +8,9 @@ import { getCellLabel, getMonsterSpriteStyle, getTileClass } from "./simulationB
 type FinalMonster = AnalyzableMatch["finalMonsters"][number];
 
 interface SimulationBoardProps {
-    readonly match: Pick<AnalyzableMatch, "id" | "finalBoard" | "finalMonsters">;
+    readonly match: Pick<AnalyzableMatch, "id" | "finalBoard" | "finalMonsters"> & {
+        readonly finalBoard: NonNullable<AnalyzableMatch["finalBoard"]>;
+    };
     readonly configuration: SimulationAnalysisConfiguration;
     readonly label?: string;
 }
@@ -113,7 +115,7 @@ export function SimulationBoard({ match, configuration, label }: SimulationBoard
         configuration.monsters.map((monster) => [monster.id, monster.color]),
     );
     const monstersByPosition = new Map(
-        match.finalMonsters
+        (match.finalMonsters ?? [])
             .filter((monster) => monster.hp > 0)
             .map((monster) => [`${monster.position.x},${monster.position.y}`, monster]),
     );

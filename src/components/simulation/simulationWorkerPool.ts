@@ -1,6 +1,12 @@
+import type { BoardDefinition } from "../../game/boards";
 import type { GameConfiguration } from "../../game/gameConfiguration";
-import type { SavedSimulationChunk } from "../../persistence/simulationRun";
-import type { SimulationBatchResult, SimulationOptions } from "../../simulation/types";
+import type { SavedSimulationChunk, SavedSimulationRun } from "../../persistence/simulationRun";
+import { createTrainingFingerprint } from "../../simulation/training/versioning";
+import type {
+    SimulationBatchResult,
+    SimulationChunkResult,
+    SimulationOptions,
+} from "../../simulation/types";
 import {
     getSimulationWorkerCount,
     type SimulationChunk,
@@ -12,6 +18,7 @@ import { formatFailure, getErrorMessage } from "../../utils/errors";
 interface WorkerPoolParams {
     readonly options: SimulationOptions;
     readonly configuration: GameConfiguration;
+    readonly board: BoardDefinition;
     readonly pendingChunks: readonly SimulationChunk[];
     readonly completedResults: readonly SimulationBatchResult[];
     readonly onProgress: (completedGames: number, workerCount: number) => void;
@@ -28,10 +35,30 @@ export interface WorkerPool {
     readonly cancel: () => void;
 }
 
+function restoreChunkResult(
+    result: SimulationChunkResult,
+    options: SimulationOptions,
+    configuration: GameConfiguration,
+    board: BoardDefinition,
+    games: number,
+    fingerprint: ReturnType<typeof createTrainingFingerprint>,
+): SimulationBatchResult {
+    return {
+        ...result,
+        fingerprint,
+        options: { ...options, games },
+        configuration,
+        board,
+    };
+}
+
 export function countMatches(results: readonly SimulationBatchResult[]): number {
     return results.reduce(
         (total, result) =>
-            total + (result.options.aggregate ? result.aggregate?.records.length ?? 0 : result.matches.length),
+            total +
+            (result.options.aggregate
+                ? (result.aggregate?.records.length ?? 0)
+                : result.matches.length),
         0,
     );
 }
@@ -39,14 +66,16 @@ export function countMatches(results: readonly SimulationBatchResult[]): number 
 export function splitSavedChunks(
     chunks: readonly SimulationChunk[],
     savedChunks: readonly SavedSimulationChunk[],
+    run: SavedSimulationRun,
 ): { results: SimulationBatchResult[]; pendingChunks: SimulationChunk[] } {
     const results: SimulationBatchResult[] = [];
     const completedIndices = new Set<number>();
+    const fingerprint = createTrainingFingerprint(run.configuration, run.board);
     for (const saved of savedChunks) {
         const chunk = chunks.find((candidate) => candidate.startIndex === saved.startIndex);
         if (
             !chunk ||
-            (saved.result.options.aggregate
+            (run.options.aggregate
                 ? saved.result.aggregate?.records.length !== chunk.games
                 : saved.result.matches.length !== chunk.games) ||
             completedIndices.has(saved.startIndex)
@@ -54,7 +83,16 @@ export function splitSavedChunks(
             throw new Error("Un lot sauvegardé ne correspond pas à la simulation.");
         }
         completedIndices.add(saved.startIndex);
-        results.push(saved.result);
+        results.push(
+            restoreChunkResult(
+                saved.result,
+                run.options,
+                run.configuration,
+                run.board,
+                chunk.games,
+                fingerprint,
+            ),
+        );
     }
     return {
         results,
@@ -107,12 +145,14 @@ function createWorkers(chunks: readonly SimulationChunk[]): Worker[] {
 export function startWorkerPool({
     options,
     configuration,
+    board,
     pendingChunks,
     completedResults,
     onProgress,
     onChunkComplete,
 }: WorkerPoolParams): WorkerPool {
     const workers = createWorkers(pendingChunks);
+    const fingerprint = createTrainingFingerprint(configuration, board);
     const results = [...completedResults];
     const queue = [...pendingChunks];
     const chunkProgress = new Map<number, number>();
@@ -191,13 +231,24 @@ export function startWorkerPool({
             chunkProgress.set(chunk.startIndex, response.completedGames);
             reportProgress();
         } else if (
-            response.result.options.aggregate
+            options.aggregate
                 ? response.result.aggregate?.records.length !== chunk.games
                 : response.result.matches.length !== chunk.games
         ) {
             fail("Un worker n’a pas renvoyé tous les matchs de son lot.");
         } else {
-            handleChunkResult(worker, chunk, response.result);
+            handleChunkResult(
+                worker,
+                chunk,
+                restoreChunkResult(
+                    response.result,
+                    options,
+                    configuration,
+                    board,
+                    chunk.games,
+                    fingerprint,
+                ),
+            );
         }
     }
 
@@ -224,9 +275,9 @@ export function startWorkerPool({
         worker.onmessageerror = () => fail("Une réponse de worker est illisible.");
 
         const request: SimulationWorkerRequest = {
-            options: { ...options, games: chunk.games },
-            configuration,
+            type: "run",
             startIndex: chunk.startIndex,
+            games: chunk.games,
         };
         try {
             worker.postMessage(request);
@@ -235,7 +286,16 @@ export function startWorkerPool({
         }
     }
 
-    workers.forEach(runNextChunk);
+    let workersInitialized = false;
+    try {
+        workers.forEach((worker) =>
+            worker.postMessage({ type: "initialize", options, configuration }),
+        );
+        workersInitialized = true;
+    } catch (error) {
+        fail(getErrorMessage(error, "Impossible d’initialiser les workers de simulation."));
+    }
+    if (workersInitialized) workers.forEach(runNextChunk);
     if (workers.length === 0) resolveDone(true);
 
     return {

@@ -1,6 +1,11 @@
 import { parseBoardDefinition, type BoardDefinition } from "../game/boards";
 import { parseSavedMatchConfiguration, type GameConfiguration } from "../game/gameConfiguration";
-import type { BotProfile, SimulationBatchResult, SimulationOptions } from "../simulation/types";
+import type {
+    BotProfile,
+    SimulationBatchResult,
+    SimulationChunkResult,
+    SimulationOptions,
+} from "../simulation/types";
 import type { SimulationChunk } from "../simulation/workerPool";
 import { isRecord } from "../utils/guards";
 import { isProfile } from "./guards";
@@ -23,7 +28,7 @@ export interface SavedSimulationRun {
 
 export interface SavedSimulationChunk {
     readonly startIndex: number;
-    readonly result: SimulationBatchResult;
+    readonly result: SimulationChunkResult;
 }
 
 const SIMULATION_STORES = [SIMULATION_RUN_STORE, SIMULATION_CHUNK_STORE];
@@ -102,14 +107,18 @@ function parseChunks(values: unknown[]): { chunks: SimulationChunk[]; totalGames
 }
 
 function isChunkRecord(record: unknown, sessionId: string): record is SavedSimulationChunk {
+    if (!isRecord(record) || !isRecord(record.result)) return false;
+    const { result } = record;
     return (
-        isRecord(record) &&
         record.sessionId === sessionId &&
         record.version === RECORD_VERSION &&
         Number.isInteger(record.startIndex) &&
-        isRecord(record.result) &&
-        record.result.schemaVersion === 1 &&
-        Array.isArray(record.result.matches)
+        result.schemaVersion === 1 &&
+        typeof result.createdAt === "string" &&
+        isRecord(result.summary) &&
+        Array.isArray(result.matches) &&
+        (result.aggregate === undefined ||
+            (isRecord(result.aggregate) && Array.isArray(result.aggregate.records)))
     );
 }
 
@@ -157,10 +166,17 @@ export function saveSimulationChunk(
     startIndex: number,
     result: SimulationBatchResult,
 ): Promise<void> {
+    const { schemaVersion, createdAt, summary, matches, aggregate } = result;
     return putRecord(SIMULATION_CHUNK_STORE, {
         sessionId,
         startIndex,
-        result,
+        result: {
+            schemaVersion,
+            createdAt,
+            summary,
+            matches,
+            ...(aggregate === undefined ? {} : { aggregate }),
+        },
         version: RECORD_VERSION,
     });
 }

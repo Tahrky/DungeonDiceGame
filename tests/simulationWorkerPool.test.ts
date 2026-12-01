@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
+import { getDefaultBoard } from "../src/game/boards";
 import { runSimulations } from "../src/simulation/simulator";
+import { splitSavedChunks } from "../src/components/simulation/simulationWorkerPool";
 import {
     createSimulationChunks,
     createCrossProfilePairs,
@@ -129,6 +131,45 @@ describe("pool de workers de simulation", () => {
         );
         expect(merged.summary).toEqual(complete.summary);
         expect(merged.options).toEqual(options);
+    });
+
+    it("reconstruit les métadonnées globales des lots compacts sauvegardés", () => {
+        const options = {
+            games: 3,
+            seed: 42,
+            maxTurns: 1,
+            profile1: "cheap" as const,
+            profile2: "offensive" as const,
+        };
+        const configuration = getDefaultGameConfiguration();
+        const board = getDefaultBoard();
+        const chunks = createSimulationChunks(options.games, 2);
+        const savedChunks = chunks.map((chunk) => {
+            const result = runSimulations(
+                { ...options, games: chunk.games },
+                configuration,
+                board,
+                chunk.startIndex,
+            );
+            return {
+                startIndex: chunk.startIndex,
+                result: {
+                    schemaVersion: result.schemaVersion,
+                    createdAt: result.createdAt,
+                    summary: result.summary,
+                    matches: result.matches,
+                },
+            };
+        });
+        const run = { options, configuration, board, chunks };
+        const restored = splitSavedChunks(chunks, savedChunks, run);
+        const merged = mergeSimulationResults(restored.results, options);
+        const complete = runSimulations(options, configuration, board);
+
+        expect(restored.pendingChunks).toEqual([]);
+        expect(merged.matches).toEqual(complete.matches);
+        expect(merged.configuration).toEqual(configuration);
+        expect(merged.board).toEqual(board);
     });
 
     it("signale la fin de chaque match dans un lot", () => {

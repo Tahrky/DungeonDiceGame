@@ -201,11 +201,11 @@ function isMatch(value: unknown): value is AnalyzableMatch {
         isRecord(value.remainingResources) &&
         isDiceReserve(value.remainingResources[1]) &&
         isDiceReserve(value.remainingResources[2]) &&
-        isFinalBoard(value.finalBoard) &&
-        Array.isArray(value.finalMonsters) &&
-        value.finalMonsters.every(isFinalMonster) &&
-        Array.isArray(value.history) &&
-        value.history.every(isSimulationEvent)
+        (value.finalBoard === undefined || isFinalBoard(value.finalBoard)) &&
+        (value.finalMonsters === undefined ||
+            (Array.isArray(value.finalMonsters) && value.finalMonsters.every(isFinalMonster))) &&
+        (value.history === undefined ||
+            (Array.isArray(value.history) && value.history.every(isSimulationEvent)))
     );
 }
 
@@ -226,7 +226,7 @@ export function parseSimulationData(value: unknown): SimulationData | null {
     const monsterIds = new Set(configuration.monsters.map((monster) => monster.id));
     if (
         value.matches.some((match) =>
-            match.finalMonsters.some((monster) => !monsterIds.has(monster.monsterId)),
+            (match.finalMonsters ?? []).some((monster) => !monsterIds.has(monster.monsterId)),
         )
     ) {
         return null;

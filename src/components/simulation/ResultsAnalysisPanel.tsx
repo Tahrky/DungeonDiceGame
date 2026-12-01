@@ -38,7 +38,7 @@ export function ResultsAnalysisPanel({ generatedResult }: ResultsAnalysisPanelPr
     const [fileName, setFileName] = useState("");
     const [error, setError] = useState("");
     const hasDetailedHistory =
-        analysis?.data.matches.every((match) => match.history.length > 0) ?? true;
+        analysis?.data.matches.every((match) => (match.history?.length ?? 0) > 0) ?? true;
 
     function loadData(data: SimulationData, name: string): void {
         setAnalysis({ data, analytics: analyzeSimulationData(data) });
@@ -166,17 +166,19 @@ export function ResultsAnalysisPanel({ generatedResult }: ResultsAnalysisPanelPr
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {analyzeEngineTournament(analysis.data.matches).map((result) => (
-                                            <tr key={result.engine}>
-                                                <td>{result.engine}</td>
-                                                <td>{result.points.toFixed(1)}</td>
-                                                <td>{result.played}</td>
-                                                <td>{result.wins}</td>
-                                                <td>{result.draws}</td>
-                                                <td>{result.losses}</td>
-                                                <td>{result.averageTurns.toFixed(1)}</td>
-                                            </tr>
-                                        ))}
+                                        {analyzeEngineTournament(analysis.data.matches).map(
+                                            (result) => (
+                                                <tr key={result.engine}>
+                                                    <td>{result.engine}</td>
+                                                    <td>{result.points.toFixed(1)}</td>
+                                                    <td>{result.played}</td>
+                                                    <td>{result.wins}</td>
+                                                    <td>{result.draws}</td>
+                                                    <td>{result.losses}</td>
+                                                    <td>{result.averageTurns.toFixed(1)}</td>
+                                                </tr>
+                                            ),
+                                        )}
                                     </tbody>
                                 </table>
                             </div>

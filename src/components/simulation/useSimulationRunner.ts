@@ -118,10 +118,11 @@ export function useSimulationRunner({
             setRunning(true);
             try {
                 if (!isResuming) await saveSimulationRun(sessionId, run);
-                const { results, pendingChunks } = splitSavedChunks(chunks, savedChunks);
+                const { results, pendingChunks } = splitSavedChunks(chunks, savedChunks, run);
                 const pool = startWorkerPool({
                     options,
                     configuration: run.configuration,
+                    board: run.board,
                     pendingChunks,
                     completedResults: results,
                     onProgress: (completed, workerCount) =>

@@ -273,10 +273,10 @@ export interface MatchResult {
     turns: number;
     playerHealth: Record<PlayerId, number>;
     statistics: Record<PlayerId, PlayerSimulationStats>;
-    finalBoard: FinalBoard;
-    finalMonsters: FinalMonster[];
+    finalBoard?: FinalBoard;
+    finalMonsters?: FinalMonster[];
     remainingResources: Record<PlayerId, DiceReserve>;
-    history: SimulationEvent[];
+    history?: SimulationEvent[];
     decisionTraces?: TacticalDecisionTrace[];
     turnDurationsMs?: Record<PlayerId, number[]>;
 }
@@ -498,3 +498,8 @@ export interface SimulationBatchResult {
         >;
     };
 }
+
+export type SimulationChunkResult = Pick<
+    SimulationBatchResult,
+    "schemaVersion" | "createdAt" | "summary" | "matches" | "aggregate"
+>;

@@ -57,7 +57,7 @@ function sortAttackUsage(usage: Map<string, number>): MonsterAttackUsage[] {
 
 export function analyzeMatchMonsters(match: AnalyzableMatch): MatchMonsterAnalysis[] {
     const monsters = new Map(
-        match.finalMonsters.map((monster) => [
+        (match.finalMonsters ?? []).map((monster) => [
             monster.id,
             {
                 ...monster,
@@ -69,7 +69,7 @@ export function analyzeMatchMonsters(match: AnalyzableMatch): MatchMonsterAnalys
         ]),
     );
 
-    for (const event of match.history) {
+    for (const event of match.history ?? []) {
         const monster = event.monsterId ? monsters.get(event.monsterId) : undefined;
         if (!monster) continue;
 
@@ -151,12 +151,13 @@ export function addMatchMonsterStatistics(
     match: AnalyzableMatch,
     players: readonly PlayerId[] = PLAYER_IDS,
 ): void {
-    if (match.history.length === 0) statistics.resourceCostsAvailable = false;
+    const history = match.history ?? [];
+    if (history.length === 0) statistics.resourceCostsAvailable = false;
     recordAppearances(statistics, match, players);
 
     const eventCounts = { invocation: 0, attack: 0, status: 0, movement: 0 };
     const firstInvocationTurns = new Map<string, number>();
-    for (const event of match.history) {
+    for (const event of history) {
         if (!players.includes(event.player) || !isMonsterEvent(event)) continue;
         const monsterTypeId =
             event.monsterTypeId ??

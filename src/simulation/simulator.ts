@@ -119,6 +119,7 @@ function createMatch(
     configuration: GameConfiguration,
     board: BoardDefinition,
     monstersById: ReadonlyMap<string, Monster>,
+    monsterSymbols: ReadonlyMap<string, string>,
 ): MatchResult {
     const optionDecks = { 1: options.deck1, 2: options.deck2 };
     const optionProfiles = { 1: options.profile1, 2: options.profile2 };
@@ -148,12 +149,14 @@ function createMatch(
     if (options.decisionTraceLevel === "full" && id !== 1) {
         state.decisionTraceLevel = "light";
     }
-    state.traceMatch = {
-        id,
-        seed,
-        decks: { 1: [...decks[1]], 2: [...decks[2]] },
-        options: structuredClone(options),
-    };
+    if (options.decisionTraceLevel === "full" && id === 1) {
+        state.traceMatch = {
+            id,
+            seed,
+            decks: { 1: [...decks[1]], 2: [...decks[2]] },
+            options: structuredClone(options),
+        };
+    }
     const context: PlayerTurnContext = {
         state,
         configuration,
@@ -182,7 +185,7 @@ function createMatch(
         }
     }
 
-    const monsterSymbols = getUniqueMonsterSymbols(configuration.monsters);
+    const compactOutput = options.lightweight === true && options.debug !== true;
     return {
         id,
         seed,
@@ -195,10 +198,16 @@ function createMatch(
         turns: state.turn,
         playerHealth: state.health,
         statistics: state.statistics,
-        finalBoard: buildMatchBoard(board, state, monsterSymbols, configuration.monsters),
-        finalMonsters: state.monsters.map((monster) => toFinalMonster(monster, monsterSymbols)),
+        ...(compactOutput
+            ? {}
+            : {
+                  finalBoard: buildMatchBoard(board, state, monsterSymbols, configuration.monsters),
+                  finalMonsters: state.monsters.map((monster) =>
+                      toFinalMonster(monster, monsterSymbols),
+                  ),
+              }),
         remainingResources: state.reserves,
-        history: state.history,
+        ...(compactOutput ? {} : { history: state.history }),
         ...(state.decisionTraces === undefined ? {} : { decisionTraces: state.decisionTraces }),
         ...(turnDurationsMs ? { turnDurationsMs } : {}),
     };
@@ -343,6 +352,7 @@ export function runSimulations(
     for (const monster of configuration.monsters) {
         if (!monstersById.has(monster.id)) monstersById.set(monster.id, monster);
     }
+    const monsterSymbols = getUniqueMonsterSymbols(configuration.monsters);
     const matchupCount = (options.profilePairs?.length ?? 1) * (options.enginePairs?.length ?? 1);
     const pairedTournament = options.engineTournament === true;
     const matches: MatchResult[] = [];
@@ -369,6 +379,7 @@ export function runSimulations(
             configuration,
             board,
             monstersById,
+            monsterSymbols,
         );
         onMatchComplete?.(index + 1);
         if (options.aggregate) {

@@ -9,7 +9,7 @@ export interface ConversionOutcome {
 }
 
 export function analyzeConversionOutcomes(matches: readonly MatchResult[]): ConversionOutcome[] {
-    return matches.flatMap((match) => analyzeMatchConversions(match.history));
+    return matches.flatMap((match) => analyzeMatchConversions(match.history ?? []));
 }
 
 function analyzeMatchConversions(history: readonly SimulationEvent[]): ConversionOutcome[] {
