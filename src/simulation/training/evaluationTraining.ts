@@ -14,6 +14,7 @@ import type { GameConfiguration } from "../../game/gameConfiguration";
 import { createSeededRandom } from "../../game/random";
 import type { SimulationOptions } from "../types";
 import { runSimulations } from "../simulator";
+import { BOT_ENGINE_TYPES } from "../engines";
 import { createTrainingSeedPartitions } from "./seeds";
 import type { TrainingSimulationRunner } from "./metrics";
 import {
@@ -23,7 +24,7 @@ import {
     mutateEvaluationWeights,
 } from "./evaluationWeightSearch";
 
-const REFERENCE_ENGINES: readonly BotEngineType[] = ["heuristic", "minimax", "hybrid"];
+const REFERENCE_ENGINES: readonly BotEngineType[] = BOT_ENGINE_TYPES;
 const REFERENCE_PROFILES: readonly BotProfile[] = ["balanced", "offensive", "defensive", "tracker"];
 
 export interface EvaluationTrainingOptions {

@@ -51,6 +51,9 @@ export function DecisionTraceDetails({
                 <p className="simulation-description">
                     {trace.searchSummary.nodes} nœuds · {trace.searchSummary.workUnits} work units ·
                     profondeur atteinte {trace.searchSummary.depthReached}
+                    {trace.searchSummary.mctsIterations === undefined
+                        ? ""
+                        : ` · MCTS ${trace.searchSummary.mctsIterations}/${trace.searchSummary.mctsIterationBudget ?? "—"} itérations, ${trace.searchSummary.mctsRollouts ?? 0} rollouts dont ${trace.searchSummary.mctsRolloutsInterrupted ?? 0} interrompus (${trace.searchSummary.mctsDecisionNodes ?? 0} nœuds de décision, ${trace.searchSummary.mctsChanceNodes ?? 0} nœuds de hasard)`}
                     {trace.searchConfiguration
                         ? ` · budget alloué à cette décision ${trace.searchSummary.nodeBudget} nœuds (nominal ${trace.searchSummary.nominalNodeBudget ?? "—"})`
                         : ""}
@@ -60,7 +63,8 @@ export function DecisionTraceDetails({
                     {trace.searchConfiguration?.timeBudgetMs !== undefined
                         ? ` · plafond temporel ${trace.searchConfiguration.timeBudgetMs} ms`
                         : ""}
-                    {!trace.searchConfiguration
+                    {!trace.searchConfiguration &&
+                    trace.searchSummary.mctsIterations === undefined
                         ? ` · budget de nœuds non consommé (${trace.searchSummary.nodeBudget} configurés)`
                         : ""}
                     {trace.criticality ? ` · criticité ${trace.criticality}` : ""}
@@ -81,6 +85,9 @@ export function DecisionTraceDetails({
                         {candidate.searchScore === undefined
                             ? ""
                             : ` · recherche ${candidate.searchScore.toFixed(2)}`}
+                        {candidate.mctsVisits === undefined
+                            ? ""
+                            : ` · MCTS ${candidate.mctsVisits} visites`}
                         {candidate.rootSearchStatus
                             ? ` · ${ROOT_SEARCH_STATUS_LABELS[candidate.rootSearchStatus]}`
                             : ""}

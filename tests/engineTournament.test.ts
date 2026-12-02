@@ -6,6 +6,7 @@ import { getDefaultBoard } from "../src/game/boards";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { runSimulations } from "../src/simulation/simulator";
 import { analyzeSimulationData, parseSimulationData } from "../src/simulation/analysis";
+import { BOT_ENGINE_TYPES } from "../src/simulation/engines";
 
 describe("tournoi des moteurs", () => {
     it("alterne le joueur de départ dès le premier cycle", () => {
@@ -21,29 +22,41 @@ describe("tournoi des moteurs", () => {
                 expectiminimaxMaxDepth: 1,
                 expectiminimaxBranchWidth: 1,
                 expectiminimaxNodeBudget: 10,
+                mctsMaxIterations: 2,
+                mctsTimeBudgetMs: 0,
+                mctsRolloutPolicy: "random",
+                mctsRolloutMaxActions: 2,
             },
             getDefaultGameConfiguration(),
             getDefaultBoard(),
         );
 
-        expect(result.matches.filter((match) => match.startingPlayer === 1)).toHaveLength(3);
-        expect(result.matches.filter((match) => match.startingPlayer === 2)).toHaveLength(3);
+        expect(result.matches.filter((match) => match.startingPlayer === 1)).toHaveLength(8);
+        expect(result.matches.filter((match) => match.startingPlayer === 2)).toHaveLength(8);
         const data = parseSimulationData(result);
         if (!data) throw new Error("Export du tournoi attendu comme valide.");
         const analytics = analyzeSimulationData(data);
-        expect(analytics.startingPlayerOutcomes[1].matches).toBe(3);
-        expect(analytics.startingPlayerOutcomes[2].matches).toBe(3);
+        expect(analytics.startingPlayerOutcomes[1].matches).toBe(8);
+        expect(analytics.startingPlayerOutcomes[2].matches).toBe(8);
+        const mctsMatch = result.matches.find(
+            (match) =>
+                (match.engines?.[1] === "mcts" || match.engines?.[2] === "mcts") &&
+                ((match.statistics[1].mctsDecisions ?? 0) > 0 ||
+                    (match.statistics[2].mctsDecisions ?? 0) > 0),
+        );
+        if (!mctsMatch) throw new Error("Confrontation MCTS introuvable.");
+        const mctsPlayer =
+            mctsMatch.statistics[1].mctsDecisions ? 1 : 2;
+        expect(mctsMatch.statistics[mctsPlayer].mctsDecisions).toBeGreaterThan(0);
+        expect(mctsMatch.statistics[mctsPlayer].mctsIterations).toBeGreaterThan(0);
     });
 
-    it("génère exactement les six confrontations standard", () => {
-        expect(createAITournamentPairs()).toEqual([
-            { engine1: "heuristic", engine2: "heuristic" },
-            { engine1: "heuristic", engine2: "minimax" },
-            { engine1: "heuristic", engine2: "hybrid" },
-            { engine1: "minimax", engine2: "minimax" },
-            { engine1: "minimax", engine2: "hybrid" },
-            { engine1: "hybrid", engine2: "hybrid" },
-        ]);
+    it("génère toutes les confrontations ordonnées des moteurs disponibles", () => {
+        expect(createAITournamentPairs()).toEqual(
+            BOT_ENGINE_TYPES.flatMap((engine1) =>
+                BOT_ENGINE_TYPES.map((engine2) => ({ engine1, engine2 })),
+            ),
+        );
     });
 
     it("compte les victoires, nuls et points de classement", () => {
@@ -73,7 +86,7 @@ describe("tournoi des moteurs", () => {
     it("joue le même nombre de parties et partage les mêmes seeds entre moteurs", () => {
         const result = runSimulations(
             {
-                games: 12,
+                games: 32,
                 seed: 731,
                 maxTurns: 1,
                 profile1: "balanced",
@@ -83,6 +96,10 @@ describe("tournoi des moteurs", () => {
                 expectiminimaxMaxDepth: 1,
                 expectiminimaxBranchWidth: 1,
                 expectiminimaxNodeBudget: 10,
+                mctsMaxIterations: 2,
+                mctsTimeBudgetMs: 0,
+                mctsRolloutPolicy: "random",
+                mctsRolloutMaxActions: 2,
             },
             getDefaultGameConfiguration(),
             getDefaultBoard(),
@@ -96,11 +113,12 @@ describe("tournoi des moteurs", () => {
             }
         }
 
-        expect(countByEngine.get("heuristic")).toBe(8);
-        expect(countByEngine.get("minimax")).toBe(8);
-        expect(countByEngine.get("hybrid")).toBe(8);
-        expect([...seedCounts.values()]).toEqual([6, 6]);
-        expect(result.matches.filter((match) => match.startingPlayer === 1)).toHaveLength(6);
-        expect(result.matches.filter((match) => match.startingPlayer === 2)).toHaveLength(6);
+        expect(countByEngine.get("heuristic")).toBe(16);
+        expect(countByEngine.get("minimax")).toBe(16);
+        expect(countByEngine.get("hybrid")).toBe(16);
+        expect(countByEngine.get("mcts")).toBe(16);
+        expect([...seedCounts.values()]).toEqual([16, 16]);
+        expect(result.matches.filter((match) => match.startingPlayer === 1)).toHaveLength(16);
+        expect(result.matches.filter((match) => match.startingPlayer === 2)).toHaveLength(16);
     });
 });

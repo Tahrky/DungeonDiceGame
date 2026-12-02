@@ -177,6 +177,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         <option value="heuristic">Heuristique</option>
                         <option value="minimax">Minimax / Expectiminimax</option>
                         <option value="hybrid">Hybride</option>
+                        <option value="mcts">MCTS</option>
                     </SelectField>
                     <SelectField
                         label="Moteur du joueur 2"
@@ -186,6 +187,7 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                         <option value="heuristic">Heuristique</option>
                         <option value="minimax">Minimax / Expectiminimax</option>
                         <option value="hybrid">Hybride</option>
+                        <option value="mcts">MCTS</option>
                     </SelectField>
                 </div>
             )}

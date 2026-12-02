@@ -102,7 +102,12 @@ export function DecisionScenarioTraining({ scenarios }: { scenarios: DecisionSce
                     disabled={running}
                     onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "heuristic" || value === "minimax" || value === "hybrid")
+                        if (
+                            value === "heuristic" ||
+                            value === "minimax" ||
+                            value === "hybrid" ||
+                            value === "mcts"
+                        )
                             setEngine(value);
                         setReport(undefined);
                     }}
@@ -110,6 +115,7 @@ export function DecisionScenarioTraining({ scenarios }: { scenarios: DecisionSce
                     <option value="heuristic">Heuristique</option>
                     <option value="minimax">Minimax</option>
                     <option value="hybrid">Hybride</option>
+                    <option value="mcts">MCTS</option>
                 </select>
             </label>
             {(

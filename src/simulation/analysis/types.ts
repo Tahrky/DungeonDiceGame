@@ -98,6 +98,14 @@ export interface AnalyzablePlayerStats {
     lateMoveTimeMs?: number;
     evaluationCacheHits?: number;
     evaluationCacheMisses?: number;
+    mctsDecisions?: number;
+    mctsIterations?: number;
+    mctsDecisionNodes?: number;
+    mctsChanceNodes?: number;
+    mctsRollouts?: number;
+    mctsRolloutsInterrupted?: number;
+    mctsRolloutActions?: number;
+    mctsDepthReached?: number;
     strategicDecisions?: Partial<
         Record<
             "convert" | "summon" | "move" | "attack",

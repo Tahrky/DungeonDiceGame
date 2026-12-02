@@ -119,7 +119,7 @@ export async function trainOnScenarios(
     if (request.scenarios.length < 1 || request.scenarios.length > 20) {
         throw new RangeError("Choisissez entre 1 et 20 scénarios.");
     }
-    if (!["heuristic", "minimax", "hybrid"].includes(request.engine)) {
+    if (!["heuristic", "minimax", "hybrid", "mcts"].includes(request.engine)) {
         throw new RangeError("Moteur d’entraînement invalide.");
     }
     if (

@@ -20,9 +20,10 @@ import {
 import { runSimulations } from "../src/simulation/simulator";
 import { generateLegalStrategicActions } from "../src/simulation/strategicActions";
 import { executeBotAction } from "../src/simulation/playerTurn";
+import { BOT_ENGINE_TYPES } from "../src/simulation/engines";
 
 describe("comparaison décisionnelle sur état identique", () => {
-    it("évalue les trois moteurs depuis le même instantané sans le muter", () => {
+    it("évalue tous les moteurs depuis le même instantané sans le muter", () => {
         const result = runSimulations({
             games: 1,
             seed: 731,
@@ -45,11 +46,7 @@ describe("comparaison décisionnelle sur état identique", () => {
             player: snapshot.player,
             sameInitialState: true,
         });
-        expect(comparison.decisions.map(({ engine }) => engine)).toEqual([
-            "heuristic",
-            "minimax",
-            "hybrid",
-        ]);
+        expect(comparison.decisions.map(({ engine }) => engine)).toEqual(BOT_ENGINE_TYPES);
         expect(
             comparison.decisions.every(({ actionDescription }) => actionDescription.length > 0),
         ).toBe(true);
@@ -374,9 +371,9 @@ describe("comparaison décisionnelle sur état identique", () => {
         expect(statistics.disagreements).toBe(
             new Set(report.comparison.decisions.map(({ action }) => action)).size > 1 ? 1 : 0,
         );
-        expect(Object.values(statistics.engines).map(({ decisions }) => decisions)).toEqual([
-            1, 1, 1,
-        ]);
+        expect(Object.values(statistics.engines).map(({ decisions }) => decisions)).toEqual(
+            BOT_ENGINE_TYPES.map(() => 1),
+        );
         const tagged = { ...scenario, categories: ["economy"] as const };
         const family = summarizeDecisionLaboratory([tagged, { ...tagged, id: "duplicate" }])
             .families[0];

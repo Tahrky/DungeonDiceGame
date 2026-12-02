@@ -1,6 +1,7 @@
 import type { BotEngineType } from "../game/botConfiguration";
 import type { MatchResult } from "./types";
 import { createAITournamentPairs } from "./workerPool";
+import { BOT_ENGINE_TYPES } from "./engines";
 
 export interface EngineTournamentStats {
     engine: BotEngineType;
@@ -20,7 +21,7 @@ export interface EngineTournamentStats {
 export function analyzeEngineTournament(
     matches: readonly Pick<MatchResult, "winner" | "turns" | "engines">[],
 ): EngineTournamentStats[] {
-    const engines: readonly BotEngineType[] = ["heuristic", "minimax", "hybrid"];
+    const engines: readonly BotEngineType[] = BOT_ENGINE_TYPES;
     const stats = new Map<BotEngineType, EngineTournamentStats>();
     for (const engine of engines) {
         stats.set(engine, {

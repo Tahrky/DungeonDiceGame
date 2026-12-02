@@ -4,9 +4,10 @@ import {
     type DecisionScenarioCategory,
 } from "../persistence/decisionScenarioLibrary";
 import type { BotEngineType } from "./types";
+import { BOT_ENGINE_TYPES } from "./engines";
 import type { ContinuationReport } from "./decisionContinuations";
 
-const ENGINES: readonly BotEngineType[] = ["heuristic", "minimax", "hybrid"];
+const ENGINES: readonly BotEngineType[] = BOT_ENGINE_TYPES;
 
 export interface EngineLaboratoryStatistics {
     decisions: number;

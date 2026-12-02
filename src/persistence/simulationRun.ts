@@ -7,6 +7,7 @@ import type {
     SimulationOptions,
 } from "../simulation/types";
 import type { SimulationChunk } from "../simulation/workerPool";
+import { BOT_ENGINE_TYPES } from "../simulation/engines";
 import { isRecord } from "../utils/guards";
 import { isProfile } from "./guards";
 import {
@@ -51,7 +52,7 @@ function isProfilePair(pair: unknown): boolean {
 
 function isEnginePair(pair: unknown): boolean {
     if (!isRecord(pair)) return false;
-    const engines = ["heuristic", "minimax", "hybrid"];
+    const engines: readonly string[] = BOT_ENGINE_TYPES;
     return engines.includes(String(pair.engine1)) && engines.includes(String(pair.engine2));
 }
 

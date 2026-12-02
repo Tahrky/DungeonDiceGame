@@ -7,6 +7,7 @@ import {
 import { findConfirmedImmediateWinMiss } from "../simulation/decisionErrorEvidence";
 import { generateLegalStrategicActions } from "../simulation/strategicActions";
 import { isRootSearchStatus } from "../simulation/decisionRootSearch";
+import { BOT_ENGINE_TYPES } from "../simulation/engines";
 import { canonicalJson } from "../simulation/training/versioning";
 import type { ContinuationSummary } from "../simulation/decisionContinuations";
 import type { DecisionScenario } from "./decisionScenarioLibrary";
@@ -16,7 +17,7 @@ import { DECISION_SCENARIO_STORE, putRecord } from "./indexedDb";
 const isFiniteNumber = (value: unknown): value is number =>
     typeof value === "number" && Number.isFinite(value);
 const isEngine = (value: unknown) =>
-    value === "heuristic" || value === "minimax" || value === "hybrid";
+    value === "heuristic" || value === "minimax" || value === "hybrid" || value === "mcts";
 const isOptionalNumber = (value: unknown) => value === undefined || isFiniteNumber(value);
 
 function isComparison(value: unknown): boolean {
@@ -29,7 +30,7 @@ function isComparison(value: unknown): boolean {
         (value.player !== 1 && value.player !== 2) ||
         value.sameInitialState !== true ||
         !Array.isArray(value.decisions) ||
-        value.decisions.length !== 3
+        value.decisions.length !== BOT_ENGINE_TYPES.length
     )
         return false;
 
@@ -152,7 +153,8 @@ function isComparison(value: unknown): boolean {
                             isFiniteNumber(component.contribution),
                     ))
             );
-        }) && new Set(value.decisions.map((decision) => decision.engine)).size === 3
+        }) &&
+        new Set(value.decisions.map((decision) => decision.engine)).size === BOT_ENGINE_TYPES.length
     );
 }
 

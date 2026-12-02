@@ -61,6 +61,14 @@ interface :
 npm run simulate -- --engine-tournament --games 100 --seed 731
 ```
 
+Le moteur MCTS peut aussi être sélectionné individuellement et configuré pour les simulations :
+
+```sh
+npm run simulate -- --engine1 mcts --mcts-iterations 100 --mcts-rollout-policy heuristic --mcts-selection-policy uct
+```
+
+Les politiques de rollout acceptées sont `random`, `heuristic` et `epsilonGreedy`. UCT est la sélection par défaut; PUCT est disponible via `--mcts-selection-policy puct` avec des priors heuristiques activés par défaut. La limite temporelle MCTS par défaut est de 100 ms; `--mcts-time-budget 0` la désactive pour une recherche à nombre d’itérations fixe. Les options MCTS peuvent également être fournies par joueur via `playerOptions`.
+
 ## Sprites animés
 
 Les spritesheets peuvent être organisées en grille (comme le golem) ou sur une seule ligne (comme le chevalier). Chaque frame doit avoir les dimensions indiquées par `frameWidth` et `frameHeight` dans `src/data/monsterSprites.ts` (180 × 180 actuellement). Le jeu détecte automatiquement le nombre de frames dans chaque image à partir de la texture chargée; il n’est pas nécessaire de le renseigner dans la configuration. Le nombre de frames peut donc varier selon l’action.

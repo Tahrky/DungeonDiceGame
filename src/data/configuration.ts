@@ -1,6 +1,7 @@
 import { DICE } from "./dice";
 import { MONSTERS } from "./monsters";
 import type { BotProfile } from "../game/botProfiles";
+import type { BotEngineType } from "../game/botConfiguration";
 
 export const GAME_CONFIG = {
     boardWidth: 19,
@@ -98,8 +99,8 @@ export const SIMULATION_DEFAULTS = {
     maxAdaptiveNodeBudget: number;
     reservedCriticalNodes: number;
     simulationMode: "classic" | "engineTournament" | "engineProfileTournament";
-    engine1: "heuristic" | "minimax" | "hybrid";
-    engine2: "heuristic" | "minimax" | "hybrid";
+    engine1: BotEngineType;
+    engine2: BotEngineType;
 };
 
 export const SIMULATION_CLI_DEFAULTS = {

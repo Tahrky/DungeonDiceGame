@@ -14,7 +14,7 @@ import {
     type SearchOptimizationOptions,
 } from "../simulation/searchOptimizations";
 
-export type BotEngineType = "heuristic" | "minimax" | "hybrid";
+export type BotEngineType = "heuristic" | "minimax" | "hybrid" | "mcts";
 
 export interface BotDecisionOptions {
     completeAttackPhases?: boolean;
@@ -43,6 +43,20 @@ export interface BotDecisionOptions {
     searchOptimizationMode?: SearchOptimizationMode;
     candidateDiversification?: Partial<CandidateDiversificationOptions>;
     evaluationConfiguration?: StrategicEvaluationConfiguration;
+    mctsMaxIterations?: number;
+    mctsTimeBudgetMs?: number;
+    mctsMaxTreeNodes?: number;
+    mctsExplorationConstant?: number;
+    mctsSelectionPolicy?: "uct" | "puct";
+    mctsCPuct?: number;
+    mctsUseHeuristicPriors?: boolean;
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutMaxTurns?: number;
+    mctsRolloutMaxActions?: number;
+    mctsRolloutEpsilon?: number;
+    progressiveWideningEnabled?: boolean;
+    progressiveWideningK?: number;
+    progressiveWideningAlpha?: number;
 }
 
 const OPTION_KEYS = new Set([
@@ -72,6 +86,20 @@ const OPTION_KEYS = new Set([
     "searchOptimizationMode",
     "candidateDiversification",
     "evaluationConfiguration",
+    "mctsMaxIterations",
+    "mctsTimeBudgetMs",
+    "mctsMaxTreeNodes",
+    "mctsExplorationConstant",
+    "mctsSelectionPolicy",
+    "mctsCPuct",
+    "mctsUseHeuristicPriors",
+    "mctsRolloutPolicy",
+    "mctsRolloutMaxTurns",
+    "mctsRolloutMaxActions",
+    "mctsRolloutEpsilon",
+    "progressiveWideningEnabled",
+    "progressiveWideningK",
+    "progressiveWideningAlpha",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -215,10 +243,51 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             continue;
         }
         if (key === "engine1" || key === "engine2") {
-            if (option !== "heuristic" && option !== "minimax" && option !== "hybrid") return null;
+            if (
+                option !== "heuristic" &&
+                option !== "minimax" &&
+                option !== "hybrid" &&
+                option !== "mcts"
+            )
+                return null;
+            continue;
+        }
+        if (key === "mctsRolloutPolicy") {
+            if (
+                option !== "random" &&
+                option !== "heuristic" &&
+                option !== "epsilonGreedy"
+            )
+                return null;
+            continue;
+        }
+        if (key === "mctsSelectionPolicy") {
+            if (option !== "uct" && option !== "puct") return null;
             continue;
         }
         if (
+            key === "mctsExplorationConstant" ||
+            key === "mctsCPuct" ||
+            key === "mctsRolloutEpsilon" ||
+            key === "progressiveWideningK" ||
+            key === "progressiveWideningAlpha"
+        ) {
+            if (
+                typeof option !== "number" ||
+                !Number.isFinite(option) ||
+                option < 0 ||
+                ((key === "mctsRolloutEpsilon" || key === "progressiveWideningAlpha") &&
+                    option > 1)
+            )
+                return null;
+            continue;
+        }
+        if (
+            key === "mctsMaxIterations" ||
+            key === "mctsTimeBudgetMs" ||
+            key === "mctsMaxTreeNodes" ||
+            key === "mctsRolloutMaxTurns" ||
+            key === "mctsRolloutMaxActions" ||
             key === "expectiminimaxMaxDepth" ||
             key === "expectiminimaxBranchWidth" ||
             key === "expectiminimaxNodeBudget" ||
@@ -231,7 +300,12 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ) {
             if (
                 !Number.isInteger(option) ||
-                (option as number) < (key === "reservedCriticalNodes" ? 0 : 1)
+                (option as number) <
+                    (key === "reservedCriticalNodes" ||
+                    key === "mctsMaxIterations" ||
+                    key === "mctsTimeBudgetMs"
+                        ? 0
+                        : 1)
             ) {
                 return null;
             }
@@ -352,6 +426,52 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                           : {}),
                   },
               }),
+        ...(value.mctsMaxIterations === undefined
+            ? {}
+            : { mctsMaxIterations: value.mctsMaxIterations as number }),
+        ...(value.mctsTimeBudgetMs === undefined
+            ? {}
+            : { mctsTimeBudgetMs: value.mctsTimeBudgetMs as number }),
+        ...(value.mctsMaxTreeNodes === undefined
+            ? {}
+            : { mctsMaxTreeNodes: value.mctsMaxTreeNodes as number }),
+        ...(value.mctsExplorationConstant === undefined
+            ? {}
+            : { mctsExplorationConstant: value.mctsExplorationConstant as number }),
+        ...(value.mctsSelectionPolicy === undefined
+            ? {}
+            : {
+                  mctsSelectionPolicy:
+                      value.mctsSelectionPolicy as BotDecisionOptions["mctsSelectionPolicy"],
+              }),
+        ...(value.mctsCPuct === undefined ? {} : { mctsCPuct: value.mctsCPuct as number }),
+        ...(value.mctsUseHeuristicPriors === undefined
+            ? {}
+            : { mctsUseHeuristicPriors: value.mctsUseHeuristicPriors === true }),
+        ...(value.mctsRolloutPolicy === undefined
+            ? {}
+            : {
+                  mctsRolloutPolicy:
+                      value.mctsRolloutPolicy as BotDecisionOptions["mctsRolloutPolicy"],
+              }),
+        ...(value.mctsRolloutMaxTurns === undefined
+            ? {}
+            : { mctsRolloutMaxTurns: value.mctsRolloutMaxTurns as number }),
+        ...(value.mctsRolloutMaxActions === undefined
+            ? {}
+            : { mctsRolloutMaxActions: value.mctsRolloutMaxActions as number }),
+        ...(value.mctsRolloutEpsilon === undefined
+            ? {}
+            : { mctsRolloutEpsilon: value.mctsRolloutEpsilon as number }),
+        ...(value.progressiveWideningEnabled === undefined
+            ? {}
+            : { progressiveWideningEnabled: value.progressiveWideningEnabled === true }),
+        ...(value.progressiveWideningK === undefined
+            ? {}
+            : { progressiveWideningK: value.progressiveWideningK as number }),
+        ...(value.progressiveWideningAlpha === undefined
+            ? {}
+            : { progressiveWideningAlpha: value.progressiveWideningAlpha as number }),
     };
 }
 
@@ -408,5 +528,19 @@ export function createBotDecisionSettings(
             : options.searchOptimizations,
         candidateDiversification: options.candidateDiversification,
         evaluationConfiguration: options.evaluationConfiguration,
+        mctsMaxIterations: options.mctsMaxIterations ?? 100,
+        mctsTimeBudgetMs: options.mctsTimeBudgetMs ?? 100,
+        mctsMaxTreeNodes: options.mctsMaxTreeNodes ?? 2500,
+        mctsExplorationConstant: options.mctsExplorationConstant ?? 0.7,
+        mctsSelectionPolicy: options.mctsSelectionPolicy ?? "uct",
+        mctsCPuct: options.mctsCPuct ?? 1,
+        mctsUseHeuristicPriors: options.mctsUseHeuristicPriors ?? true,
+        mctsRolloutPolicy: options.mctsRolloutPolicy ?? "heuristic",
+        mctsRolloutMaxTurns: options.mctsRolloutMaxTurns ?? 2,
+        mctsRolloutMaxActions: options.mctsRolloutMaxActions ?? 48,
+        mctsRolloutEpsilon: options.mctsRolloutEpsilon ?? 0.1,
+        progressiveWideningEnabled: options.progressiveWideningEnabled ?? true,
+        progressiveWideningK: options.progressiveWideningK ?? 1.5,
+        progressiveWideningAlpha: options.progressiveWideningAlpha ?? 0.5,
     };
 }

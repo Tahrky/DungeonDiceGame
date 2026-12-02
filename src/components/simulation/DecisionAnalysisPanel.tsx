@@ -58,6 +58,7 @@ function getTracedDecisions(result: SimulationBatchResult | null): TracedDecisio
 }
 
 function describeEngine(engine: string): string {
+    if (engine === "mcts") return "MCTS";
     return engine === "minimax" ? "Minimax" : engine === "hybrid" ? "Hybride" : "Heuristique";
 }
 

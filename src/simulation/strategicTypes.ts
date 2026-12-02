@@ -94,4 +94,5 @@ export interface StrategicPerformanceCounters {
 export interface ScoredAction {
     action: StrategicBotAction;
     score: number;
+    mctsVisits?: number;
 }

@@ -1,4 +1,6 @@
 import type { PlayerId } from "../types/GameTypes";
+import type { BotEngineType } from "../game/botConfiguration";
+import { BOT_ENGINE_TYPES } from "./engines";
 import { evaluateStrategicStateDecomposed, type StrategicEvaluationBreakdown } from "../game/ai";
 import { opposingPlayer } from "../game/matchRules";
 import type { DecisionSearchSummary, DecisionTraceSnapshot, TacticalDecisionTrace } from "./types";
@@ -23,8 +25,8 @@ export interface ExaminedOpponentAction {
 }
 
 export interface ComparedEngineDecision {
-    readonly engine: "heuristic" | "minimax" | "hybrid";
-    readonly effectiveEngine: "heuristic" | "minimax" | "hybrid";
+    readonly engine: BotEngineType;
+    readonly effectiveEngine: BotEngineType;
     readonly action: string;
     readonly actionDescription: string;
     readonly candidates: TacticalDecisionTrace["candidates"];
@@ -55,7 +57,7 @@ export interface DecisionEngineComparison {
     readonly decisions: readonly ComparedEngineDecision[];
 }
 
-const ENGINE_TYPES = ["heuristic", "minimax", "hybrid"] as const;
+const ENGINE_TYPES = BOT_ENGINE_TYPES;
 
 export function compareDecisionEngines(
     snapshot: DecisionTraceSnapshot,
@@ -68,7 +70,7 @@ export function compareDecisionEngines(
             ...(snapshot.state.engines ?? { 1: "heuristic", 2: "heuristic" }),
             [snapshot.player]: engine,
         };
-        state.expectiminimax = engine !== "heuristic";
+        state.expectiminimax = engine === "minimax" || engine === "hybrid";
         state.decisionTraceLevel = "detailed";
         state.decisionTraces = [];
         const context = strategicContext(restored);

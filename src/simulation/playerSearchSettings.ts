@@ -37,7 +37,7 @@ export function configurePlayerSearch(
             ? false
             : state.engines?.[player] === "minimax" ||
               state.engines?.[player] === "hybrid" ||
-              options.expectiminimax === true);
+            (state.engines?.[player] !== "mcts" && options.expectiminimax === true));
     state.strategicTimeBudgetMs =
         playerOptions?.strategicTimeBudgetMs ?? options.strategicTimeBudgetMs;
     state.adaptiveSearchEnabled =
@@ -52,4 +52,30 @@ export function configurePlayerSearch(
         playerOptions?.maxAdaptiveNodeBudget ?? options.maxAdaptiveNodeBudget;
     state.reservedCriticalNodes =
         playerOptions?.reservedCriticalNodes ?? options.reservedCriticalNodes;
+    state.mctsMaxIterations = playerOptions?.mctsMaxIterations ?? options.mctsMaxIterations ?? 100;
+    state.mctsTimeBudgetMs = playerOptions?.mctsTimeBudgetMs ?? options.mctsTimeBudgetMs ?? 100;
+    state.mctsMaxTreeNodes = playerOptions?.mctsMaxTreeNodes ?? options.mctsMaxTreeNodes ?? 2500;
+    state.mctsExplorationConstant =
+        playerOptions?.mctsExplorationConstant ?? options.mctsExplorationConstant ?? 0.7;
+    state.mctsSelectionPolicy =
+        playerOptions?.mctsSelectionPolicy ?? options.mctsSelectionPolicy ?? "uct";
+    state.mctsCPuct = playerOptions?.mctsCPuct ?? options.mctsCPuct ?? 1;
+    state.mctsUseHeuristicPriors =
+        playerOptions?.mctsUseHeuristicPriors ?? options.mctsUseHeuristicPriors ?? true;
+    state.mctsRolloutPolicy =
+        playerOptions?.mctsRolloutPolicy ?? options.mctsRolloutPolicy ?? "heuristic";
+    state.mctsRolloutMaxTurns =
+        playerOptions?.mctsRolloutMaxTurns ?? options.mctsRolloutMaxTurns ?? 2;
+    state.mctsRolloutMaxActions =
+        playerOptions?.mctsRolloutMaxActions ?? options.mctsRolloutMaxActions ?? 48;
+    state.mctsRolloutEpsilon =
+        playerOptions?.mctsRolloutEpsilon ?? options.mctsRolloutEpsilon ?? 0.1;
+    state.progressiveWideningEnabled =
+        playerOptions?.progressiveWideningEnabled ??
+        options.progressiveWideningEnabled ??
+        true;
+    state.progressiveWideningK =
+        playerOptions?.progressiveWideningK ?? options.progressiveWideningK ?? 1.5;
+    state.progressiveWideningAlpha =
+        playerOptions?.progressiveWideningAlpha ?? options.progressiveWideningAlpha ?? 0.5;
 }

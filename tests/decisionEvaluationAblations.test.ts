@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { compareEvaluationAblations } from "../src/simulation/decisionEvaluationAblations";
 import { runSimulations } from "../src/simulation/simulator";
+import { BOT_ENGINE_TYPES } from "../src/simulation/engines";
 
 it("compare les ablations sur des copies du même état sans activer de poids globalement", () => {
     const match = runSimulations({
@@ -43,7 +44,7 @@ it("compare les ablations sur des copies du même état sans activer de poids gl
         expect(comparison.sameInitialState).toBe(true);
         expect(comparison.seed).toBe(snapshot.seed);
         expect(comparison.player).toBe(snapshot.player);
-        expect(comparison.decisions).toHaveLength(3);
+        expect(comparison.decisions.map(({ engine }) => engine)).toEqual(BOT_ENGINE_TYPES);
     }
     expect(JSON.stringify(snapshot)).toBe(original);
 }, 60_000);

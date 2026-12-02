@@ -198,9 +198,15 @@ function readEvaluationEngines(args: string[]): BotEngineType[] {
         .map((value) => value.trim());
     if (
         values.length === 0 ||
-        values.some((value) => value !== "heuristic" && value !== "minimax" && value !== "hybrid")
+        values.some(
+            (value) =>
+                value !== "heuristic" &&
+                value !== "minimax" &&
+                value !== "hybrid" &&
+                value !== "mcts",
+        )
     ) {
-        throw new Error("--evaluation-engines attend heuristic, minimax ou hybrid.");
+        throw new Error("--evaluation-engines attend heuristic, minimax, hybrid ou mcts.");
     }
     return values as BotEngineType[];
 }

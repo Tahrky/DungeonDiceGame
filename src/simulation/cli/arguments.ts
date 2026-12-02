@@ -54,6 +54,15 @@ const SIMULATION_OPTIONS = new Set([
     "--quiescence-depth",
     "--quiescence-nodes",
     "--hybrid-depth",
+    "--mcts-iterations",
+    "--mcts-time-budget",
+    "--mcts-tree-nodes",
+    "--mcts-selection-policy",
+    "--mcts-cpuct",
+    "--no-mcts-heuristic-priors",
+    "--mcts-rollout-policy",
+    "--mcts-rollout-turns",
+    "--mcts-rollout-actions",
     "--search-mode",
     "--cross-profile",
     "--train-bots",
@@ -160,8 +169,9 @@ function readProfile(args: string[], name: string): BotProfile {
 
 function readEngine(args: string[], name: string): BotEngineType {
     const value = readOption(args, name, "heuristic");
-    if (value === "heuristic" || value === "minimax" || value === "hybrid") return value;
-    throw new Error(`${name} doit être heuristic, minimax ou hybrid.`);
+    if (value === "heuristic" || value === "minimax" || value === "hybrid" || value === "mcts")
+        return value;
+    throw new Error(`${name} doit être heuristic, minimax, hybrid ou mcts.`);
 }
 
 function readOptionalDeck(args: string[], name: string, deckSize: number): string[] | undefined {
@@ -200,6 +210,46 @@ export function parseSimulationArguments(
         : undefined;
     const strategicTimeBudgetMs = args.includes("--strategic-time-budget")
         ? readIntegerOption(args, "--strategic-time-budget", 250, 1, 60_000)
+        : undefined;
+    const mctsMaxIterations = args.includes("--mcts-iterations")
+        ? readIntegerOption(args, "--mcts-iterations", 100, 0, 100_000)
+        : undefined;
+    const mctsTimeBudgetMs = args.includes("--mcts-time-budget")
+        ? readIntegerOption(args, "--mcts-time-budget", 0, 0, 60_000)
+        : undefined;
+    const mctsMaxTreeNodes = args.includes("--mcts-tree-nodes")
+        ? readIntegerOption(args, "--mcts-tree-nodes", 2500, 1, 100_000)
+        : undefined;
+    const mctsSelectionPolicy = args.includes("--mcts-selection-policy")
+        ? readOption(args, "--mcts-selection-policy", "uct")
+        : undefined;
+    if (
+        mctsSelectionPolicy !== undefined &&
+        mctsSelectionPolicy !== "uct" &&
+        mctsSelectionPolicy !== "puct"
+    ) {
+        throw new Error("--mcts-selection-policy doit être uct ou puct.");
+    }
+    const mctsCPuct = args.includes("--mcts-cpuct")
+        ? Number(readOption(args, "--mcts-cpuct", "1"))
+        : undefined;
+    if (mctsCPuct !== undefined && (!Number.isFinite(mctsCPuct) || mctsCPuct < 0)) {
+        throw new Error("--mcts-cpuct doit être un nombre positif ou nul.");
+    }
+    const mctsRolloutPolicy = args.includes("--mcts-rollout-policy")
+        ? readOption(args, "--mcts-rollout-policy", "heuristic")
+        : undefined;
+    if (
+        mctsRolloutPolicy !== undefined &&
+        !["random", "heuristic", "epsilonGreedy"].includes(mctsRolloutPolicy)
+    ) {
+        throw new Error("--mcts-rollout-policy doit être random, heuristic ou epsilonGreedy.");
+    }
+    const mctsRolloutMaxTurns = args.includes("--mcts-rollout-turns")
+        ? readIntegerOption(args, "--mcts-rollout-turns", 2, 1, 100)
+        : undefined;
+    const mctsRolloutMaxActions = args.includes("--mcts-rollout-actions")
+        ? readIntegerOption(args, "--mcts-rollout-actions", 48, 1, 10_000)
         : undefined;
     const maxAdaptiveNodeBudget = args.includes("--max-adaptive-nodes")
         ? readIntegerOption(args, "--max-adaptive-nodes", 500, 1, 100000)
@@ -309,6 +359,27 @@ export function parseSimulationArguments(
               }),
         ...(minimaxNodes === undefined ? {} : { expectiminimaxNodeBudget: minimaxNodes }),
         ...(strategicTimeBudgetMs === undefined ? {} : { strategicTimeBudgetMs }),
+        ...(mctsMaxIterations === undefined ? {} : { mctsMaxIterations }),
+        ...(mctsTimeBudgetMs === undefined ? {} : { mctsTimeBudgetMs }),
+        ...(mctsMaxTreeNodes === undefined ? {} : { mctsMaxTreeNodes }),
+        ...(mctsSelectionPolicy === undefined
+            ? {}
+            : {
+                  mctsSelectionPolicy:
+                      mctsSelectionPolicy as SimulationOptions["mctsSelectionPolicy"],
+              }),
+        ...(mctsCPuct === undefined ? {} : { mctsCPuct }),
+        ...(args.includes("--no-mcts-heuristic-priors")
+            ? { mctsUseHeuristicPriors: false }
+            : {}),
+        ...(mctsRolloutPolicy === undefined
+            ? {}
+            : {
+                  mctsRolloutPolicy:
+                      mctsRolloutPolicy as SimulationOptions["mctsRolloutPolicy"],
+              }),
+        ...(mctsRolloutMaxTurns === undefined ? {} : { mctsRolloutMaxTurns }),
+        ...(mctsRolloutMaxActions === undefined ? {} : { mctsRolloutMaxActions }),
         ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),
         ...(maxAdaptiveNodeBudget === undefined ? {} : { maxAdaptiveNodeBudget }),
         ...(reservedCriticalNodes === undefined ? {} : { reservedCriticalNodes }),

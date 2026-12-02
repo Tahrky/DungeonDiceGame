@@ -52,6 +52,20 @@ export interface MatchState {
     searchOptimizations?: Partial<SearchOptimizationOptions>;
     candidateDiversification?: Partial<CandidateDiversificationOptions>;
     evaluationConfiguration?: StrategicEvaluationConfiguration;
+    mctsMaxIterations?: number;
+    mctsTimeBudgetMs?: number;
+    mctsMaxTreeNodes?: number;
+    mctsExplorationConstant?: number;
+    mctsSelectionPolicy?: "uct" | "puct";
+    mctsCPuct?: number;
+    mctsUseHeuristicPriors?: boolean;
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutMaxTurns?: number;
+    mctsRolloutMaxActions?: number;
+    mctsRolloutEpsilon?: number;
+    progressiveWideningEnabled?: boolean;
+    progressiveWideningK?: number;
+    progressiveWideningAlpha?: number;
     monsterRoleOverrides?: Record<string, Partial<Record<MonsterRole, number>>>;
     nextTurnDice?: {
         count: number;

@@ -7,6 +7,7 @@ export const BOT_ENGINE_TYPES: readonly BotEngineType[] = [
     "heuristic",
     "minimax",
     "hybrid",
+    "mcts",
 ];
 
 export interface BotEngineDecisionContext {
@@ -28,6 +29,8 @@ export function getBotEngine(type: BotEngineType): BotEngine {
         case "minimax":
             return { type, usesSearch: true, usesHeuristicOrdering: false };
         case "hybrid":
+            return { type, usesSearch: true, usesHeuristicOrdering: true };
+        case "mcts":
             return { type, usesSearch: true, usesHeuristicOrdering: true };
     }
 }

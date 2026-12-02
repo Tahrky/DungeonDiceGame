@@ -140,6 +140,46 @@ export function createDecisionSnapshot(
             ...(state.evaluationConfiguration === undefined
                 ? {}
                 : { evaluationConfiguration: structuredClone(state.evaluationConfiguration) }),
+            ...(state.mctsMaxIterations === undefined
+                ? {}
+                : { mctsMaxIterations: state.mctsMaxIterations }),
+            ...(state.mctsTimeBudgetMs === undefined
+                ? {}
+                : { mctsTimeBudgetMs: state.mctsTimeBudgetMs }),
+            ...(state.mctsMaxTreeNodes === undefined
+                ? {}
+                : { mctsMaxTreeNodes: state.mctsMaxTreeNodes }),
+            ...(state.mctsExplorationConstant === undefined
+                ? {}
+                : { mctsExplorationConstant: state.mctsExplorationConstant }),
+            ...(state.mctsSelectionPolicy === undefined
+                ? {}
+                : { mctsSelectionPolicy: state.mctsSelectionPolicy }),
+            ...(state.mctsCPuct === undefined ? {} : { mctsCPuct: state.mctsCPuct }),
+            ...(state.mctsUseHeuristicPriors === undefined
+                ? {}
+                : { mctsUseHeuristicPriors: state.mctsUseHeuristicPriors }),
+            ...(state.mctsRolloutPolicy === undefined
+                ? {}
+                : { mctsRolloutPolicy: state.mctsRolloutPolicy }),
+            ...(state.mctsRolloutMaxTurns === undefined
+                ? {}
+                : { mctsRolloutMaxTurns: state.mctsRolloutMaxTurns }),
+            ...(state.mctsRolloutMaxActions === undefined
+                ? {}
+                : { mctsRolloutMaxActions: state.mctsRolloutMaxActions }),
+            ...(state.mctsRolloutEpsilon === undefined
+                ? {}
+                : { mctsRolloutEpsilon: state.mctsRolloutEpsilon }),
+            ...(state.progressiveWideningEnabled === undefined
+                ? {}
+                : { progressiveWideningEnabled: state.progressiveWideningEnabled }),
+            ...(state.progressiveWideningK === undefined
+                ? {}
+                : { progressiveWideningK: state.progressiveWideningK }),
+            ...(state.progressiveWideningAlpha === undefined
+                ? {}
+                : { progressiveWideningAlpha: state.progressiveWideningAlpha }),
         },
     };
 }
@@ -206,7 +246,7 @@ export function recordDecision(
                   searchConfiguration: allocation,
               }
             : {}),
-        candidates: tracedCandidates.map(({ candidate: { action, score }, index }) => ({
+        candidates: tracedCandidates.map(({ candidate: { action, score, mctsVisits }, index }) => ({
             attackerMonsterId: action.type === "attack" ? action.choice.attackerId : "",
             attackIndex: action.type === "attack" ? action.choice.attackIndex : -1,
             target:
@@ -234,6 +274,7 @@ export function recordDecision(
             actionType: action.type,
             category: getActionDiversityCategory(action, context, state.currentPlayer),
             score,
+            ...(mctsVisits === undefined ? {} : { mctsVisits }),
             ...(candidateSearchScores?.has(JSON.stringify(action))
                 ? { searchScore: candidateSearchScores.get(JSON.stringify(action)) }
                 : {}),

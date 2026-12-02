@@ -19,7 +19,7 @@ function isPlayerId(value: unknown): value is PlayerId {
 }
 
 function isBotEngine(value: unknown): boolean {
-    return value === "heuristic" || value === "minimax" || value === "hybrid";
+    return value === "heuristic" || value === "minimax" || value === "hybrid" || value === "mcts";
 }
 
 function isAnalysisConfiguration(value: unknown): value is SimulationAnalysisConfiguration {
@@ -96,7 +96,17 @@ function isStatistics(value: unknown): value is AnalyzablePlayerStats {
         ].every((key) => value[key] === undefined || isNumber(value[key])) &&
         (value.actionsSkippedByReason === undefined ||
             (isRecord(value.actionsSkippedByReason) &&
-                Object.values(value.actionsSkippedByReason).every(isNumber)))
+                Object.values(value.actionsSkippedByReason).every(isNumber))) &&
+        [
+            "mctsDecisions",
+            "mctsIterations",
+            "mctsDecisionNodes",
+            "mctsChanceNodes",
+            "mctsRollouts",
+            "mctsRolloutsInterrupted",
+            "mctsRolloutActions",
+            "mctsDepthReached",
+        ].every((key) => value[key] === undefined || isNumber(value[key]))
     );
 }
 

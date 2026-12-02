@@ -5,6 +5,7 @@ import {
     parseBotStrategyWeightMap,
 } from "../game/botStrategy";
 import { parseSavedMatchConfiguration } from "../game/gameConfiguration";
+import { parseBotDecisionOptions } from "../game/botConfiguration";
 import { isStatusEffectColor } from "../game/statusEffects";
 import { byPlayer, opposingPlayer } from "../game/matchRules";
 import {
@@ -72,6 +73,11 @@ function validStatusEffect(value: unknown): boolean {
 }
 
 export function validateDecisionSnapshot(snapshot: DecisionTraceSnapshot): void {
+    const mctsOptions = Object.fromEntries(
+        Object.entries(snapshot?.state ?? {}).filter(
+            ([key]) => key.startsWith("mcts") || key.startsWith("progressiveWidening"),
+        ),
+    );
     if (
         snapshot.schemaVersion !== 2 ||
         snapshot.engineVersion !== "dungeon-dice-ai-phase7-v2" ||
@@ -85,6 +91,7 @@ export function validateDecisionSnapshot(snapshot: DecisionTraceSnapshot): void 
         !snapshot.statistics ||
         !snapshot.state ||
         !snapshot.state.strategyWeights ||
+        parseBotDecisionOptions(mctsOptions) === null ||
         !isMatchRandomState(snapshot.randomState)
     ) {
         throw new Error("Instantané incomplet ou version incompatible : rejeu impossible.");

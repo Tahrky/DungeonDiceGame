@@ -224,8 +224,8 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
         options.enginePairs !== undefined &&
         options.enginePairs.some(
             ({ engine1, engine2 }) =>
-                !["heuristic", "minimax", "hybrid"].includes(engine1) ||
-                !["heuristic", "minimax", "hybrid"].includes(engine2),
+                !["heuristic", "minimax", "hybrid", "mcts"].includes(engine1) ||
+                !["heuristic", "minimax", "hybrid", "mcts"].includes(engine2),
         )
     ) {
         throw new RangeError("Une confrontation contient un moteur invalide.");
@@ -248,6 +248,14 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     ) {
         throw new RangeError("Le budget temporel stratégique est invalide.");
     }
+    const mctsSettings = Object.fromEntries(
+        Object.entries(options).filter(
+            ([key]) => key.startsWith("mcts") || key.startsWith("progressiveWidening"),
+        ),
+    );
+    if (parseBotDecisionOptions(mctsSettings) === null) {
+        throw new RangeError("La configuration MCTS est invalide.");
+    }
     if (options.playerOptions !== undefined) {
         const players: unknown = options.playerOptions;
         if (
@@ -263,19 +271,48 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                         key === "adaptiveSearchEnabled" ||
                         key === "adaptiveDepthEnabled" ||
                         key === "adaptiveWidthEnabled" ||
-                        key === "adaptiveBudgetEnabled"
+                        key === "adaptiveBudgetEnabled" ||
+                        key === "progressiveWideningEnabled" ||
+                        key === "mctsUseHeuristicPriors"
                             ? typeof enabled !== "boolean"
+                            : key === "mctsSelectionPolicy"
+                            ? enabled !== "uct" && enabled !== "puct"
+                            : key === "mctsRolloutPolicy"
+                            ? !["random", "heuristic", "epsilonGreedy"].includes(
+                                  String(enabled),
+                              )
                             : key === "evaluationConfiguration"
                               ? parseBotDecisionOptions({ evaluationConfiguration: enabled }) ===
                                 null
+                            : key === "mctsExplorationConstant" ||
+                                key === "mctsRolloutEpsilon" ||
+                                key === "mctsCPuct" ||
+                                key === "progressiveWideningK" ||
+                                key === "progressiveWideningAlpha"
+                              ? typeof enabled !== "number" ||
+                                !Number.isFinite(enabled) ||
+                                enabled < 0 ||
+                                ((key === "mctsRolloutEpsilon" ||
+                                    key === "progressiveWideningAlpha") &&
+                                    enabled > 1)
                               : key === "expectiminimaxMaxDepth" ||
                                   key === "expectiminimaxBranchWidth" ||
                                   key === "expectiminimaxNodeBudget" ||
                                   key === "strategicTimeBudgetMs" ||
                                   key === "maxAdaptiveNodeBudget" ||
-                                  key === "reservedCriticalNodes"
+                                key === "reservedCriticalNodes" ||
+                                key === "mctsMaxIterations" ||
+                                key === "mctsTimeBudgetMs" ||
+                                key === "mctsMaxTreeNodes" ||
+                                key === "mctsRolloutMaxTurns" ||
+                                key === "mctsRolloutMaxActions"
                                 ? !Number.isInteger(enabled) ||
-                                  (enabled as number) < (key === "reservedCriticalNodes" ? 0 : 1)
+                                (enabled as number) <
+                                    (key === "reservedCriticalNodes" ||
+                                    key === "mctsMaxIterations" ||
+                                    key === "mctsTimeBudgetMs"
+                                        ? 0
+                                        : 1)
                                 : true,
                     ),
             )

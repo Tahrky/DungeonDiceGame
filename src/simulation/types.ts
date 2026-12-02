@@ -57,6 +57,20 @@ export interface PlayerSimulationOptions {
     maxAdaptiveNodeBudget?: number;
     reservedCriticalNodes?: number;
     evaluationConfiguration?: StrategicEvaluationConfiguration;
+    mctsMaxIterations?: number;
+    mctsTimeBudgetMs?: number;
+    mctsMaxTreeNodes?: number;
+    mctsExplorationConstant?: number;
+    mctsSelectionPolicy?: "uct" | "puct";
+    mctsCPuct?: number;
+    mctsUseHeuristicPriors?: boolean;
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutMaxTurns?: number;
+    mctsRolloutMaxActions?: number;
+    mctsRolloutEpsilon?: number;
+    progressiveWideningEnabled?: boolean;
+    progressiveWideningK?: number;
+    progressiveWideningAlpha?: number;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {
@@ -209,6 +223,15 @@ export interface PlayerSimulationStats {
     contextCalculationTimeSavedMs: number;
     evaluationCacheHits: number;
     evaluationCacheMisses: number;
+    mctsDecisions?: number;
+    mctsIterations?: number;
+    mctsDecisionNodes?: number;
+    mctsChanceNodes?: number;
+    mctsRollouts?: number;
+    mctsRolloutsInterrupted?: number;
+    mctsRolloutActions?: number;
+    mctsDepthReached?: number;
+
     strategicDecisions?: Partial<
         Record<
             "convert" | "summon" | "move" | "attack",
@@ -293,6 +316,7 @@ export interface TacticalDecisionTrace {
         category?: string;
         features: TacticalAttackValue;
         score: number;
+        mctsVisits?: number;
         searchScore?: number;
         searchRank?: number;
         rootSearchStatus?: RootSearchStatus;
@@ -331,6 +355,12 @@ export interface DecisionSearchSummary {
     nominalNodeBudget?: number;
     workBudget?: number;
     interrupted: boolean;
+    mctsIterations?: number;
+    mctsIterationBudget?: number;
+    mctsRollouts?: number;
+    mctsRolloutsInterrupted?: number;
+    mctsDecisionNodes?: number;
+    mctsChanceNodes?: number;
     limitReason?: "nodes" | "work" | "time";
     workBreakdown?: {
         candidateGenerated: number;
@@ -411,6 +441,20 @@ export interface DecisionTraceSnapshot {
         searchOptimizations?: MatchState["searchOptimizations"];
         candidateDiversification?: MatchState["candidateDiversification"];
         evaluationConfiguration?: StrategicEvaluationConfiguration;
+        mctsMaxIterations?: number;
+        mctsTimeBudgetMs?: number;
+        mctsMaxTreeNodes?: number;
+        mctsExplorationConstant?: number;
+        mctsSelectionPolicy?: "uct" | "puct";
+        mctsCPuct?: number;
+        mctsUseHeuristicPriors?: boolean;
+        mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+        mctsRolloutMaxTurns?: number;
+        mctsRolloutMaxActions?: number;
+        mctsRolloutEpsilon?: number;
+        progressiveWideningEnabled?: boolean;
+        progressiveWideningK?: number;
+        progressiveWideningAlpha?: number;
     };
 }
 
