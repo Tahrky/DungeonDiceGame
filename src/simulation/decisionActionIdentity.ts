@@ -30,7 +30,7 @@ export function decisionActionIdentity(action: StrategicBotAction | null): strin
                 action.choice.attackerId,
                 action.choice.attackIndex,
                 cell(action.choice.target),
-                action.choice.cells.map(cell).sort(),
+                action.choice.cells.map(cell),
             ]);
     }
 }

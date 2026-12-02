@@ -26,6 +26,7 @@ describe("tournoi des moteurs", () => {
                 mctsTimeBudgetMs: 0,
                 mctsRolloutPolicy: "random",
                 mctsRolloutMaxActions: 2,
+                decisionTraceLevel: "detailed",
             },
             getDefaultGameConfiguration(),
             getDefaultBoard(),
@@ -49,6 +50,22 @@ describe("tournoi des moteurs", () => {
             mctsMatch.statistics[1].mctsDecisions ? 1 : 2;
         expect(mctsMatch.statistics[mctsPlayer].mctsDecisions).toBeGreaterThan(0);
         expect(mctsMatch.statistics[mctsPlayer].mctsIterations).toBeGreaterThan(0);
+        const mctsStats = mctsMatch.statistics[mctsPlayer];
+        expect(mctsStats.mctsIterations).toBeLessThanOrEqual(mctsStats.mctsIterationBudget ?? 0);
+        expect(mctsStats.mctsRootActionsVisited).toBeGreaterThan(0);
+        expect(mctsStats.mctsRootLegalActions).toBeGreaterThan(0);
+        expect(mctsStats.mctsRootExpandedActions).toBeGreaterThan(0);
+        const mctsTrace = mctsMatch.decisionTraces?.find(
+            (trace) =>
+                trace.player === mctsPlayer &&
+                trace.searchSummary?.mctsDiagnostics !== undefined,
+        );
+        expect(mctsTrace?.searchSummary?.mctsDiagnostics?.rootLegalActionCount).toBeGreaterThan(0);
+        expect(
+            (mctsStats.mctsRootActionsVisited ?? 0) +
+                (mctsStats.mctsRootActionsUnvisited ?? 0),
+        ).toBe(mctsStats.mctsRootActionCount);
+        expect(mctsStats.mctsElapsedMs).toBeGreaterThan(0);
     });
 
     it("génère toutes les confrontations ordonnées des moteurs disponibles", () => {

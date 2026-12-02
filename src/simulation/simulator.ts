@@ -278,14 +278,18 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                             : key === "mctsSelectionPolicy"
                             ? enabled !== "uct" && enabled !== "puct"
                             : key === "mctsRolloutPolicy"
-                            ? !["random", "heuristic", "epsilonGreedy"].includes(
+                            ? !["random", "heuristic", "epsilonGreedy", "softmax"].includes(
                                   String(enabled),
                               )
+                            : key === "mctsRewardMode"
+                            ? enabled !== "heuristic" && enabled !== "terminalOnly"
                             : key === "evaluationConfiguration"
                               ? parseBotDecisionOptions({ evaluationConfiguration: enabled }) ===
                                 null
                             : key === "mctsExplorationConstant" ||
                                 key === "mctsRolloutEpsilon" ||
+                                key === "mctsRolloutTemperature" ||
+                                key === "mctsRewardScale" ||
                                 key === "mctsCPuct" ||
                                 key === "progressiveWideningK" ||
                                 key === "progressiveWideningAlpha"
@@ -294,7 +298,9 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                                 enabled < 0 ||
                                 ((key === "mctsRolloutEpsilon" ||
                                     key === "progressiveWideningAlpha") &&
-                                    enabled > 1)
+                                    enabled > 1) ||
+                                ((key === "mctsRolloutTemperature" || key === "mctsRewardScale") &&
+                                    enabled <= 0)
                               : key === "expectiminimaxMaxDepth" ||
                                   key === "expectiminimaxBranchWidth" ||
                                   key === "expectiminimaxNodeBudget" ||
@@ -305,7 +311,8 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                                 key === "mctsTimeBudgetMs" ||
                                 key === "mctsMaxTreeNodes" ||
                                 key === "mctsRolloutMaxTurns" ||
-                                key === "mctsRolloutMaxActions"
+                                key === "mctsRolloutMaxActions" ||
+                                key === "progressiveWideningInitialWidth"
                                 ? !Number.isInteger(enabled) ||
                                 (enabled as number) <
                                     (key === "reservedCriticalNodes" ||

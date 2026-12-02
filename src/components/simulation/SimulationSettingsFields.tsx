@@ -26,7 +26,164 @@ function PlayerSearchSettings({
     const adaptiveKey = field("adaptiveSearchEnabled", suffix);
     const adaptive = values[adaptiveKey] as boolean;
     const get = (name: string) => values[field(name, suffix)] as string;
+    const getBoolean = (name: string) => values[field(name, suffix)] as boolean;
     const changeString = (name: string) => (value: string) => onChange(field(name, suffix), value);
+    const changeBoolean = (name: string) => (value: boolean) =>
+        onChange(field(name, suffix), value);
+
+    if (engine === "mcts") {
+        return (
+            <section>
+                <h4>Recherche du joueur {player} — MCTS</h4>
+                <div className="settings-grid">
+                    <NumberField
+                        label="Itérations MCTS"
+                        min={0}
+                        max={100000}
+                        value={get("mctsMaxIterations")}
+                        onChange={changeString("mctsMaxIterations")}
+                    />
+                    <NumberField
+                        label="Budget MCTS (ms, 0 = désactivé)"
+                        min={0}
+                        max={60000}
+                        value={get("mctsTimeBudgetMs")}
+                        onChange={changeString("mctsTimeBudgetMs")}
+                    />
+                    <NumberField
+                        label="Nœuds maximum"
+                        min={1}
+                        max={100000}
+                        value={get("mctsMaxTreeNodes")}
+                        onChange={changeString("mctsMaxTreeNodes")}
+                    />
+                    <SelectField
+                        label="Sélection"
+                        value={get("mctsSelectionPolicy")}
+                        onChange={(value) =>
+                            onChange(
+                                field("mctsSelectionPolicy", suffix),
+                                value as "uct" | "puct",
+                            )
+                        }
+                    >
+                        <option value="uct">UCT</option>
+                        <option value="puct">PUCT</option>
+                    </SelectField>
+                    <NumberField
+                        label="Constante cPUCT"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        value={get("mctsCPuct")}
+                        onChange={changeString("mctsCPuct")}
+                    />
+                    <ToggleField
+                        label="Priors heuristiques"
+                        checked={getBoolean("mctsUseHeuristicPriors")}
+                        onChange={changeBoolean("mctsUseHeuristicPriors")}
+                    />
+                    <SelectField
+                        label="Politique de rollout"
+                        value={get("mctsRolloutPolicy")}
+                        onChange={(value) =>
+                            onChange(
+                                field("mctsRolloutPolicy", suffix),
+                                value as SimulationFormValues["mctsRolloutPolicy1"],
+                            )
+                        }
+                    >
+                        <option value="random">Aléatoire</option>
+                        <option value="heuristic">Heuristique diversifiée</option>
+                        <option value="epsilonGreedy">Epsilon-greedy</option>
+                        <option value="softmax">Softmax</option>
+                    </SelectField>
+                    <NumberField
+                        label="Horizon rollout (tours)"
+                        min={1}
+                        max={100}
+                        value={get("mctsRolloutMaxTurns")}
+                        onChange={changeString("mctsRolloutMaxTurns")}
+                    />
+                    <NumberField
+                        label="Actions maximum par rollout"
+                        min={1}
+                        max={10000}
+                        value={get("mctsRolloutMaxActions")}
+                        onChange={changeString("mctsRolloutMaxActions")}
+                    />
+                    <NumberField
+                        label="Epsilon"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={get("mctsRolloutEpsilon")}
+                        onChange={changeString("mctsRolloutEpsilon")}
+                    />
+                    <NumberField
+                        label="Température Softmax"
+                        min={0.01}
+                        max={100}
+                        step={0.1}
+                        value={get("mctsRolloutTemperature")}
+                        onChange={changeString("mctsRolloutTemperature")}
+                    />
+                    <SelectField
+                        label="Évaluation à l’horizon"
+                        value={get("mctsRewardMode")}
+                        onChange={(value) =>
+                            onChange(
+                                field("mctsRewardMode", suffix),
+                                value as "heuristic" | "terminalOnly",
+                            )
+                        }
+                    >
+                        <option value="heuristic">Heuristique calibrée</option>
+                        <option value="terminalOnly">Résultats terminaux seuls</option>
+                    </SelectField>
+                    <NumberField
+                        label="Échelle de récompense heuristique"
+                        min={1}
+                        max={10000}
+                        value={get("mctsRewardScale")}
+                        onChange={changeString("mctsRewardScale")}
+                    />
+                    <ToggleField
+                        label="Progressive widening"
+                        checked={getBoolean("progressiveWideningEnabled")}
+                        onChange={changeBoolean("progressiveWideningEnabled")}
+                    />
+                    <NumberField
+                        label="Progressive widening k"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        value={get("progressiveWideningK")}
+                        onChange={changeString("progressiveWideningK")}
+                    />
+                    <NumberField
+                        label="Progressive widening alpha"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={get("progressiveWideningAlpha")}
+                        onChange={changeString("progressiveWideningAlpha")}
+                    />
+                    <NumberField
+                        label="Largeur initiale"
+                        min={1}
+                        max={10000}
+                        value={get("progressiveWideningInitialWidth")}
+                        onChange={changeString("progressiveWideningInitialWidth")}
+                    />
+                </div>
+                <p className="simulation-description">
+                    Ces options sont propres au joueur. Les rollouts utilisent les évaluations du
+                    profil du joueur qui agit; PUCT est distinct d’UCT et guide aussi l’expansion.
+                </p>
+            </section>
+        );
+    }
 
     return (
         <section>
@@ -335,21 +492,24 @@ export function SimulationSettingsFields({ values, onChange }: SimulationSetting
                     </div>
                 </div>
             )}
-            {values.expectiminimax && values.simulationMode === "classic" && (
-                <>
-                    <PlayerSearchSettings
-                        player={1}
-                        engine={values.engine1}
-                        values={values}
-                        onChange={onChange}
-                    />
-                    <PlayerSearchSettings
-                        player={2}
-                        engine={values.engine2}
-                        values={values}
-                        onChange={onChange}
-                    />
-                </>
+            {(values.expectiminimax ||
+                values.engine1 === "mcts" ||
+                values.engine2 === "mcts") &&
+                values.simulationMode === "classic" && (
+                    <>
+                        <PlayerSearchSettings
+                            player={1}
+                            engine={values.engine1}
+                            values={values}
+                            onChange={onChange}
+                        />
+                        <PlayerSearchSettings
+                            player={2}
+                            engine={values.engine2}
+                            values={values}
+                            onChange={onChange}
+                        />
+                    </>
             )}
             {recordDecisionTraces && (
                 <p className="simulation-description">

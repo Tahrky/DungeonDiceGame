@@ -171,6 +171,15 @@ export function createDecisionSnapshot(
             ...(state.mctsRolloutEpsilon === undefined
                 ? {}
                 : { mctsRolloutEpsilon: state.mctsRolloutEpsilon }),
+            ...(state.mctsRolloutTemperature === undefined
+                ? {}
+                : { mctsRolloutTemperature: state.mctsRolloutTemperature }),
+            ...(state.mctsRewardMode === undefined
+                ? {}
+                : { mctsRewardMode: state.mctsRewardMode }),
+            ...(state.mctsRewardScale === undefined
+                ? {}
+                : { mctsRewardScale: state.mctsRewardScale }),
             ...(state.progressiveWideningEnabled === undefined
                 ? {}
                 : { progressiveWideningEnabled: state.progressiveWideningEnabled }),
@@ -180,6 +189,9 @@ export function createDecisionSnapshot(
             ...(state.progressiveWideningAlpha === undefined
                 ? {}
                 : { progressiveWideningAlpha: state.progressiveWideningAlpha }),
+            ...(state.progressiveWideningInitialWidth === undefined
+                ? {}
+                : { progressiveWideningInitialWidth: state.progressiveWideningInitialWidth }),
         },
     };
 }
@@ -246,7 +258,8 @@ export function recordDecision(
                   searchConfiguration: allocation,
               }
             : {}),
-        candidates: tracedCandidates.map(({ candidate: { action, score, mctsVisits }, index }) => ({
+        candidates: tracedCandidates.map(
+            ({ candidate: { action, score, mctsVisits, mctsPrior }, index }) => ({
             attackerMonsterId: action.type === "attack" ? action.choice.attackerId : "",
             attackIndex: action.type === "attack" ? action.choice.attackIndex : -1,
             target:
@@ -275,6 +288,7 @@ export function recordDecision(
             category: getActionDiversityCategory(action, context, state.currentPlayer),
             score,
             ...(mctsVisits === undefined ? {} : { mctsVisits }),
+            ...(mctsPrior === undefined ? {} : { mctsPrior }),
             ...(candidateSearchScores?.has(JSON.stringify(action))
                 ? { searchScore: candidateSearchScores.get(JSON.stringify(action)) }
                 : {}),
@@ -288,7 +302,8 @@ export function recordDecision(
             ...(state.decisionTraceLevel === "detailed" || state.decisionTraceLevel === "full"
                 ? { action: structuredClone(action) }
                 : {}),
-        })),
+            }),
+        ),
         selectedIndex: selected
             ? candidates.findIndex(({ action }) => action === selected.action)
             : -1,

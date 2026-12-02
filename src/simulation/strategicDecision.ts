@@ -5,12 +5,14 @@ import type { PlayerId } from "../types/GameTypes";
 import { finishPlayerTurn, beginTurn } from "./combat/turnFlow";
 import { createSearchCacheKey } from "./combat/searchState";
 import { cloneMatchState } from "./matchState";
+import { decisionActionIdentity } from "./decisionActionIdentity";
 import {
     STRATEGIC_SYMBOLS,
     applyStrategicAction,
     evaluateActionPotential,
     getActionDiversityCategory,
     getDiceOutcomes,
+    isImmediateWinningAction,
     orderedCandidates,
     preselectCandidates,
     scorePreselectedCandidates,
@@ -25,9 +27,13 @@ import { assessStrategicCriticality, type StrategicCriticality } from "./strateg
 import { createDecisionSnapshot, recordDecision, recordMetrics } from "./strategicDecisionTrace";
 import { budgetExhausted, type SearchBudget } from "./strategicSearchBudget";
 import type { RootSearchStatus } from "./decisionRootSearch";
-import { buildDecisionPrincipalVariation, type PrincipalSearchNode } from "./decisionPrincipalVariation";
+import {
+    buildDecisionPrincipalVariation,
+    type PrincipalSearchNode,
+} from "./decisionPrincipalVariation";
 import { DEFAULT_CANDIDATE_DIVERSIFICATION } from "./strategicTypes";
 import { getStrategicContextCacheStats } from "../game/ai";
+import type { MctsNoActionReason } from "./types";
 import {
     actionFingerprint,
     createSearchOptimizationCounters,
@@ -535,7 +541,8 @@ export function chooseStrategicAction(
     const routeMetricsBefore = context.state.debug ? getRouteAnalysisPerformanceMetrics() : null;
     const profile = context.state.profiles[player];
     const configuredEngine = context.state.engines?.[player] ?? "heuristic";
-    const engine = profile === "greedy" && configuredEngine !== "mcts" ? "heuristic" : configuredEngine;
+    const engine =
+        profile === "greedy" && configuredEngine !== "mcts" ? "heuristic" : configuredEngine;
     const nominalConfig = context.state.expectiminimaxConfig ?? {
         maxDepth: 2,
         branchWidth: 5,
@@ -612,24 +619,9 @@ export function chooseStrategicAction(
     let mctsResult: ReturnType<typeof runMctsSearch> | undefined;
     let candidates = engine === "heuristic" ? orderedCandidates(decisionContext, player, 48) : [];
     if (engine === "mcts") {
-        const preselected = preselectCandidates(decisionContext, player, 10);
-        criticality = assessStrategicCriticality(decisionContext, player, preselected);
-        const criticalityBudgetFactor =
-            criticality.level === "critical"
-                ? 1
-                : criticality.level === "high"
-                  ? 0.75
-                  : criticality.level === "quiet"
-                    ? 0.25
-                    : 0.5;
-        const maxIterations = Math.ceil(
-            (context.state.mctsMaxIterations ?? 100) * criticalityBudgetFactor,
-        );
+        const maxIterations = context.state.mctsMaxIterations ?? 100;
         const timeBudget = context.state.mctsTimeBudgetMs ?? context.state.strategicTimeBudgetMs;
-        mctsResult = runMctsSearch(
-            { ...decisionContext, shouldStop: undefined },
-            player,
-            {
+        mctsResult = runMctsSearch({ ...decisionContext, shouldStop: undefined }, player, {
             maxIterations,
             ...(options?.ignoreTimeLimit || timeBudget === undefined
                 ? {}
@@ -642,43 +634,36 @@ export function chooseStrategicAction(
             rolloutPolicy: context.state.mctsRolloutPolicy ?? "heuristic",
             rolloutMaxTurns: context.state.mctsRolloutMaxTurns ?? 2,
             rolloutMaxActions: context.state.mctsRolloutMaxActions ?? 48,
+            rolloutTemperature: context.state.mctsRolloutTemperature ?? 1,
+            rewardMode: context.state.mctsRewardMode ?? "heuristic",
+            rewardScale: context.state.mctsRewardScale ?? 500,
             epsilon: context.state.mctsRolloutEpsilon ?? 0.1,
-            ...(preselected[0] ? { fallbackAction: preselected[0].action } : {}),
             progressiveWideningEnabled: context.state.progressiveWideningEnabled ?? true,
             progressiveWideningK: context.state.progressiveWideningK ?? 1.5,
-                progressiveWideningAlpha: context.state.progressiveWideningAlpha ?? 0.5,
-            },
-        );
+            progressiveWideningInitialWidth: context.state.progressiveWideningInitialWidth ?? 2,
+            progressiveWideningAlpha: context.state.progressiveWideningAlpha ?? 0.5,
+        });
         const rankedRootActions = [...mctsResult.rootActions].sort(
             (first, second) =>
                 second.visits - first.visits ||
                 second.value - first.value ||
-                JSON.stringify(first.action).localeCompare(JSON.stringify(second.action)),
+                decisionActionIdentity(first.action).localeCompare(
+                    decisionActionIdentity(second.action),
+                ),
         );
         const tracedRootActions = rankedRootActions.slice(0, MAX_DYNAMIC_CANDIDATES);
-        const protectedWin = preselected.find(
-            ({ action }) =>
-                action.type === "attack" &&
-                ((action.choice.features.baseDamage > 0 &&
-                    action.choice.features.baseDamage >=
-                        context.state.health[player === 1 ? 2 : 1]) ||
-                    context.state.monsters.filter(
-                        (monster) =>
-                            monster.owner === (player === 1 ? 2 : 1) &&
-                            monster.currentHp <= 0,
-                    ).length +
-                        action.choice.features.kills >=
-                        context.state.monstersKilledForVictory),
+        const protectedWin = mctsResult.rootActions.find(({ action }) =>
+            isImmediateWinningAction(decisionContext, player, action),
         );
         if (
             protectedWin &&
             !tracedRootActions.some(
-                ({ action }) => JSON.stringify(action) === JSON.stringify(protectedWin.action),
+                ({ action }) =>
+                    decisionActionIdentity(action) === decisionActionIdentity(protectedWin.action),
             )
         ) {
             tracedRootActions[tracedRootActions.length - 1] = {
-                action: protectedWin.action,
-                visits: 0,
+                ...protectedWin,
                 value: 1,
             };
         }
@@ -686,18 +671,21 @@ export function chooseStrategicAction(
             !protectedWin &&
             mctsResult.action &&
             !tracedRootActions.some(
-                ({ action }) => JSON.stringify(action) === JSON.stringify(mctsResult!.action),
+                ({ action }) =>
+                    decisionActionIdentity(action) === decisionActionIdentity(mctsResult!.action),
             )
         ) {
             const selectedRoot = rankedRootActions.find(
-                ({ action }) => JSON.stringify(action) === JSON.stringify(mctsResult!.action),
+                ({ action }) =>
+                    decisionActionIdentity(action) === decisionActionIdentity(mctsResult!.action),
             );
             if (selectedRoot) tracedRootActions[tracedRootActions.length - 1] = selectedRoot;
         }
-        candidates = tracedRootActions.map(({ action, value, visits }) => ({
+        candidates = tracedRootActions.map(({ action, value, visits, prior }) => ({
             action,
             score: value,
             mctsVisits: visits,
+            ...(prior === undefined ? {} : { mctsPrior: prior }),
         }));
         budget.nodes = mctsResult.nodes;
         budget.depth = mctsResult.depth;
@@ -742,7 +730,7 @@ export function chooseStrategicAction(
             allocation.branchWidth,
         );
     }
-    if (candidates.length === 0) return null;
+    if (candidates.length === 0 && engine !== "mcts") return null;
     counters.candidateCategories = Object.fromEntries(
         candidates.map((candidate) => [
             getActionDiversityCategory(candidate.action, decisionContext, player),
@@ -772,21 +760,12 @@ export function chooseStrategicAction(
           )
         : undefined;
     let maxDepth = 0;
-    const immediateWin = criticality?.immediateWinAvailable
-        ? candidates.find(
-              ({ action }) =>
-                  action.type === "attack" &&
-                  ((action.choice.features.baseDamage > 0 &&
-                      action.choice.features.baseDamage >=
-                          context.state.health[player === 1 ? 2 : 1]) ||
-                      context.state.monsters.filter(
-                          (monster) =>
-                              monster.owner === (player === 1 ? 2 : 1) && monster.currentHp <= 0,
-                      ).length +
-                          action.choice.features.kills >=
-                          context.state.monstersKilledForVictory),
-          )
-        : undefined;
+    const immediateWin =
+        engine === "mcts" || criticality?.immediateWinAvailable
+            ? candidates.find(({ action }) =>
+                  isImmediateWinningAction(decisionContext, player, action),
+              )
+            : undefined;
     if (immediateWin) {
         selected = immediateWin;
     } else if (engine !== "mcts" && choosesRandomActions(profile)) {
@@ -797,18 +776,19 @@ export function chooseStrategicAction(
     } else if (engine === "mcts") {
         selected =
             candidates.find(
-                ({ action }) => JSON.stringify(action) === JSON.stringify(mctsResult?.action),
+                ({ action }) =>
+                    decisionActionIdentity(action) ===
+                    (mctsResult?.action ? decisionActionIdentity(mctsResult.action) : ""),
             ) ?? selected;
         selectedSearchScore = selected?.score;
     } else if (engine !== "heuristic") {
         const quietRootLimit =
             criticality?.level === "quiet" && criticality.decisionUncertainty < 0.75;
-        const searchCandidates =
-            quietRootLimit
-                ? candidates.slice(0, 1)
-                : budget.nodeLimit < 300
-                  ? candidates.slice(0, 2)
-                  : candidates;
+        const searchCandidates = quietRootLimit
+            ? candidates.slice(0, 1)
+            : budget.nodeLimit < 300
+              ? candidates.slice(0, 2)
+              : candidates;
         if (rootSearchStatuses) {
             const included = new Set(searchCandidates);
             for (const candidate of candidates) {
@@ -911,15 +891,63 @@ export function chooseStrategicAction(
     if (mctsResult) {
         stats.mctsDecisions = (stats.mctsDecisions ?? 0) + 1;
         stats.mctsIterations = (stats.mctsIterations ?? 0) + mctsResult.iterations;
-        stats.mctsDecisionNodes =
-            (stats.mctsDecisionNodes ?? 0) + mctsResult.decisionNodes;
+        stats.mctsIterationBudget = (stats.mctsIterationBudget ?? 0) + mctsResult.iterationBudget;
+        stats.mctsElapsedMs = (stats.mctsElapsedMs ?? 0) + mctsResult.elapsedMs;
+        stats.mctsTimeBudgetMs = (stats.mctsTimeBudgetMs ?? 0) + (mctsResult.timeBudgetMs ?? 0);
+        stats.mctsDecisionNodes = (stats.mctsDecisionNodes ?? 0) + mctsResult.decisionNodes;
         stats.mctsChanceNodes = (stats.mctsChanceNodes ?? 0) + mctsResult.chanceNodes;
         stats.mctsRollouts = (stats.mctsRollouts ?? 0) + mctsResult.rollouts;
         stats.mctsRolloutsInterrupted =
             (stats.mctsRolloutsInterrupted ?? 0) + mctsResult.interruptedRollouts;
-        stats.mctsRolloutActions =
-            (stats.mctsRolloutActions ?? 0) + mctsResult.rolloutActions;
+        stats.mctsRolloutsDiscarded =
+            (stats.mctsRolloutsDiscarded ?? 0) + mctsResult.discardedRollouts;
+        stats.mctsRolloutActions = (stats.mctsRolloutActions ?? 0) + mctsResult.rolloutActions;
+        stats.mctsRolloutTurns = (stats.mctsRolloutTurns ?? 0) + mctsResult.rolloutTurns;
         stats.mctsDepthReached = Math.max(stats.mctsDepthReached ?? 0, mctsResult.depth);
+        stats.mctsRootActionCount = (stats.mctsRootActionCount ?? 0) + mctsResult.rootActionCount;
+        stats.mctsRootActionsVisited =
+            (stats.mctsRootActionsVisited ?? 0) + mctsResult.rootActionsVisited;
+        stats.mctsRootActionsRepeated =
+            (stats.mctsRootActionsRepeated ?? 0) + mctsResult.rootActionsRepeated;
+        stats.mctsRootActionsUnvisited =
+            (stats.mctsRootActionsUnvisited ?? 0) + mctsResult.rootActionsUnvisited;
+        stats.mctsPuctSelections = (stats.mctsPuctSelections ?? 0) + mctsResult.puctSelections;
+        stats.mctsPriorEntropy = (stats.mctsPriorEntropy ?? 0) + mctsResult.priorEntropy;
+        const diagnostics = mctsResult.diagnostics;
+        stats.mctsRootLegalActions =
+            (stats.mctsRootLegalActions ?? 0) + diagnostics.rootLegalActionCount;
+        stats.mctsRootExpandedActions =
+            (stats.mctsRootExpandedActions ?? 0) + diagnostics.rootExpandedActionCount;
+        stats.mctsRolloutCandidates =
+            (stats.mctsRolloutCandidates ?? 0) + diagnostics.rolloutCandidateActionCount;
+        stats.mctsRolloutNoActions =
+            (stats.mctsRolloutNoActions ?? 0) + diagnostics.rolloutNoActionCount;
+        stats.mctsNoLegalActions = (stats.mctsNoLegalActions ?? 0) + diagnostics.noLegalActionCount;
+        stats.mctsPlayerMismatches =
+            (stats.mctsPlayerMismatches ?? 0) + diagnostics.playerMismatchCount;
+        stats.mctsInvalidActions = (stats.mctsInvalidActions ?? 0) + diagnostics.invalidActionCount;
+        stats.mctsSearchInterruptedBeforeFirstExpansion =
+            (stats.mctsSearchInterruptedBeforeFirstExpansion ?? 0) +
+            diagnostics.searchInterruptedBeforeFirstExpansion;
+        stats.mctsFallbackActions =
+            (stats.mctsFallbackActions ?? 0) + diagnostics.fallbackActionCount;
+        stats.mctsForcedPasses = (stats.mctsForcedPasses ?? 0) + diagnostics.forcedPassCount;
+        stats.mctsTreeForcedTurnTransitions =
+            (stats.mctsTreeForcedTurnTransitions ?? 0) + diagnostics.treeForcedTurnTransitionCount;
+        stats.mctsRolloutForcedTurnTransitions =
+            (stats.mctsRolloutForcedTurnTransitions ?? 0) +
+            diagnostics.rolloutForcedTurnTransitionCount;
+        stats.mctsPriorMatchedActions =
+            (stats.mctsPriorMatchedActions ?? 0) + diagnostics.priorMatchedActionCount;
+        stats.mctsPriorMissingMatches =
+            (stats.mctsPriorMissingMatches ?? 0) + diagnostics.priorMissingMatchCount;
+        stats.mctsNoActionReasons ??= {};
+        for (const [reason, count] of Object.entries(diagnostics.noActionReasons) as [
+            MctsNoActionReason,
+            number,
+        ][]) {
+            stats.mctsNoActionReasons[reason] = (stats.mctsNoActionReasons[reason] ?? 0) + count;
+        }
     }
     const contextCacheAfter = getStrategicContextCacheStats();
     counters.contextCacheRequests = contextCacheAfter.requests - contextCacheBefore.requests;
@@ -1106,8 +1134,27 @@ export function chooseStrategicAction(
                       mctsIterationBudget: mctsResult.iterationBudget,
                       mctsRollouts: mctsResult.rollouts,
                       mctsRolloutsInterrupted: mctsResult.interruptedRollouts,
+                      mctsRolloutsDiscarded: mctsResult.discardedRollouts,
                       mctsDecisionNodes: mctsResult.decisionNodes,
                       mctsChanceNodes: mctsResult.chanceNodes,
+                      mctsElapsedMs: mctsResult.elapsedMs,
+                      mctsTimeBudgetMs: mctsResult.timeBudgetMs,
+                      mctsRootActionCount: mctsResult.rootActionCount,
+                      mctsRootActionsVisited: mctsResult.rootActionsVisited,
+                      mctsRootActionsRepeated: mctsResult.rootActionsRepeated,
+                      mctsRootActionsUnvisited: mctsResult.rootActionsUnvisited,
+                      mctsPuctSelections: mctsResult.puctSelections,
+                      mctsPriorEntropy: mctsResult.priorEntropy,
+                      mctsRolloutMeanActions:
+                          mctsResult.rollouts > 0
+                              ? mctsResult.rolloutActions / mctsResult.rollouts
+                              : 0,
+                      mctsRolloutMeanTurns:
+                          mctsResult.rollouts > 0
+                              ? mctsResult.rolloutTurns / mctsResult.rollouts
+                              : 0,
+                      mctsStopReason: mctsResult.stopReason,
+                      mctsDiagnostics: mctsResult.diagnostics,
                   }
                 : {}),
         },

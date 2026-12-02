@@ -98,11 +98,18 @@ function createSummonCandidates(
     context: StrategicDecisionContext,
     player: PlayerId,
     allPlacements = false,
+    shouldStop?: () => boolean,
 ): StrategicBotAction[] {
     const { state, configuration, board, deckMonsters } = context;
     if (getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer) {
         return [];
     }
+    const summonableMonsters = deckMonsters[player].filter(
+        (monster) =>
+            canSpend(state, player, "invocation", monster.cost) &&
+            canInvokeMonster(state.monsters, player, monster.id, configuration),
+    );
+    if (summonableMonsters.length === 0) return [];
     const placementDiagnostics =
         state.debug && context.performance
             ? (context.performance.placementSearch ??= { tested: 0, legal: 0, deduplicated: 0 })
@@ -114,21 +121,16 @@ function createSummonCandidates(
         allPlacements ? Infinity : undefined,
         allPlacements,
         placementDiagnostics,
+        shouldStop,
     );
-    return deckMonsters[player].flatMap((monster) => {
-        if (
-            !canSpend(state, player, "invocation", monster.cost) ||
-            !canInvokeMonster(state.monsters, player, monster.id, configuration)
-        ) {
-            return [];
-        }
-        return placements.map((placement) => ({
+    return summonableMonsters.flatMap((monster) =>
+        placements.map((placement) => ({
             type: "summon" as const,
             monsterId: monster.id,
             placement,
             candidateCount: deckMonsters[player].length * placements.length,
-        }));
-    });
+        })),
+    );
 }
 
 function createMovementCandidates(
@@ -171,16 +173,26 @@ function createPhysicalActions(
     context: StrategicDecisionContext,
     player: PlayerId,
     allPlacements = false,
+    shouldStop?: () => boolean,
+    skipSummonsIfStopped = false,
 ): StrategicBotAction[] {
     const previousPlayer = context.state.currentPlayer;
     context.state.currentPlayer = player;
-    const actions = [
-        ...createSummonCandidates(context, player, allPlacements),
-        ...createMovementCandidates(context, player),
-        ...createAttackCandidates(context, player),
-    ];
-    context.state.currentPlayer = previousPlayer;
-    return actions;
+    try {
+        const actions =
+            skipSummonsIfStopped && shouldStop?.()
+                ? []
+                : createSummonCandidates(context, player, allPlacements, shouldStop);
+        if (!shouldStop?.() || actions.length === 0) {
+            actions.push(...createMovementCandidates(context, player));
+        }
+        if (!shouldStop?.() || actions.length === 0) {
+            actions.push(...createAttackCandidates(context, player));
+        }
+        return actions;
+    } finally {
+        context.state.currentPlayer = previousPlayer;
+    }
 }
 
 function getPhysicalActionCacheKey(context: StrategicDecisionContext, player: PlayerId): string {
@@ -250,6 +262,8 @@ function canAffordPhysicalAction(
 function generateActions(
     context: StrategicDecisionContext,
     player: PlayerId,
+    shouldStop?: () => boolean,
+    skipSummonsIfStopped = false,
 ): StrategicBotAction[] {
     const key = getPhysicalActionCacheKey(context, player);
     let physical = physicalActionCache.get(key);
@@ -262,12 +276,20 @@ function generateActions(
                 2: player === 2 ? relaxedReserve : context.state.reserves[2],
             },
         };
-        physical = createPhysicalActions({ ...context, state: relaxedState }, player);
-        if (physicalActionCache.size >= MAX_PHYSICAL_ACTION_CACHE) {
-            const oldest = physicalActionCache.keys().next().value;
-            if (oldest !== undefined) physicalActionCache.delete(oldest);
+        physical = createPhysicalActions(
+            { ...context, state: relaxedState },
+            player,
+            false,
+            shouldStop,
+            skipSummonsIfStopped,
+        );
+        if (!shouldStop?.()) {
+            if (physicalActionCache.size >= MAX_PHYSICAL_ACTION_CACHE) {
+                const oldest = physicalActionCache.keys().next().value;
+                if (oldest !== undefined) physicalActionCache.delete(oldest);
+            }
+            physicalActionCache.set(key, physical);
         }
-        physicalActionCache.set(key, physical);
     } else {
         physicalActionCache.delete(key);
         physicalActionCache.set(key, physical);
@@ -307,11 +329,12 @@ function generateActions(
 export function generateLegalStrategicActions(
     context: StrategicDecisionContext,
     player: PlayerId,
+    shouldStop?: () => boolean,
 ): StrategicBotAction[] {
     if (context.state.winner !== null || context.state.currentPlayer !== player) return [];
     return [
         ...createConversionCandidates(context.state, player),
-        ...createPhysicalActions(context, player, true),
+        ...createPhysicalActions(context, player, true, shouldStop),
     ];
 }
 
@@ -591,6 +614,24 @@ export function getActionDiversityCategory(
     return action.type === "summon" ? "summon" : "convert";
 }
 
+export function isImmediateWinningAction(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+    action: StrategicBotAction,
+): boolean {
+    if (action.type !== "attack") return false;
+    const opponent = player === 1 ? 2 : 1;
+    return (
+        (action.choice.features.baseDamage > 0 &&
+            action.choice.features.baseDamage >= context.state.health[opponent]) ||
+        context.state.monsters.filter(
+            (monster) => monster.owner === opponent && monster.currentHp <= 0,
+        ).length +
+            action.choice.features.kills >=
+            context.state.monstersKilledForVictory
+    );
+}
+
 function isProtectedAction(
     candidate: ScoredAction,
     context: StrategicDecisionContext,
@@ -673,17 +714,26 @@ export function orderedCandidates(
     context: StrategicDecisionContext,
     player: PlayerId,
     width: number,
+    shouldStop?: () => boolean,
+    skipSummonsIfStopped = false,
 ): ScoredAction[] {
-    return scorePreselectedCandidates(context, preselectCandidates(context, player, width), width);
+    return scorePreselectedCandidates(
+        context,
+        preselectCandidates(context, player, width, shouldStop, skipSummonsIfStopped),
+        width,
+        shouldStop,
+    );
 }
 
 export function preselectCandidates(
     context: StrategicDecisionContext,
     player: PlayerId,
     width: number,
+    shouldStop?: () => boolean,
+    skipSummonsIfStopped = false,
 ): ScoredAction[] {
     const startedAt = context.performance ? globalThis.performance.now() : 0;
-    const generated = generateActions(context, player);
+    const generated = generateActions(context, player, shouldStop, skipSummonsIfStopped);
     if (context.performance) context.performance.candidateGenerated += generated.length;
     const deepWidth = Math.min(width, 16);
     const diversificationStartedAt = context.performance ? globalThis.performance.now() : 0;
@@ -700,10 +750,11 @@ export function preselectCandidates(
             globalThis.performance.now() -
             diversificationStartedAt;
     }
-    const candidates = selected.map((action) => ({
-        action,
-        score: preScoreAction(context, player, action),
-    }));
+    const candidates: ScoredAction[] = [];
+    for (const action of selected) {
+        if (shouldStop?.() && candidates.length > 0) break;
+        candidates.push({ action, score: preScoreAction(context, player, action) });
+    }
     if (context.performance) {
         context.performance.actionGenerationTimeMs =
             (context.performance.actionGenerationTimeMs ?? 0) +
@@ -717,13 +768,15 @@ export function scorePreselectedCandidates(
     context: StrategicDecisionContext,
     candidates: readonly ScoredAction[],
     width: number,
+    shouldStop?: () => boolean,
 ): ScoredAction[] {
     const deepWidth = Math.min(width, 16);
     const scored: ScoredAction[] = [];
     const player = context.state.currentPlayer;
     for (const { action } of candidates.slice(0, deepWidth)) {
-        if (context.shouldStop?.() && scored.length > 0) break;
-        if (context.shouldStop?.() && scored.length === 0) {
+        const stopRequested = shouldStop ?? context.shouldStop;
+        if (stopRequested?.() && scored.length > 0) break;
+        if (stopRequested?.() && scored.length === 0) {
             scored.push({ action, score: preScoreAction(context, player, action) });
             break;
         }

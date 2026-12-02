@@ -95,4 +95,5 @@ export interface ScoredAction {
     action: StrategicBotAction;
     score: number;
     mctsVisits?: number;
+    mctsPrior?: number;
 }

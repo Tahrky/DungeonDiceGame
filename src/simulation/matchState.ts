@@ -59,13 +59,17 @@ export interface MatchState {
     mctsSelectionPolicy?: "uct" | "puct";
     mctsCPuct?: number;
     mctsUseHeuristicPriors?: boolean;
-    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy" | "softmax";
     mctsRolloutMaxTurns?: number;
     mctsRolloutMaxActions?: number;
     mctsRolloutEpsilon?: number;
+    mctsRolloutTemperature?: number;
+    mctsRewardMode?: "heuristic" | "terminalOnly";
+    mctsRewardScale?: number;
     progressiveWideningEnabled?: boolean;
     progressiveWideningK?: number;
     progressiveWideningAlpha?: number;
+    progressiveWideningInitialWidth?: number;
     monsterRoleOverrides?: Record<string, Partial<Record<MonsterRole, number>>>;
     nextTurnDice?: {
         count: number;

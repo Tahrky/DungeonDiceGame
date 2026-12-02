@@ -20,6 +20,7 @@ export interface PlacementSearchOptions {
     readonly scoreSpawn?: (position: Position, cells: readonly Position[]) => number;
     readonly scorePlacement?: (position: Position, cells: readonly Position[]) => number;
     readonly diagnostics?: PlacementSearchDiagnostics;
+    readonly shouldStop?: () => boolean;
 }
 
 export interface PlacementSearchContext {

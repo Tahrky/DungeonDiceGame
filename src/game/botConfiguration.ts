@@ -50,13 +50,17 @@ export interface BotDecisionOptions {
     mctsSelectionPolicy?: "uct" | "puct";
     mctsCPuct?: number;
     mctsUseHeuristicPriors?: boolean;
-    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy" | "softmax";
     mctsRolloutMaxTurns?: number;
     mctsRolloutMaxActions?: number;
     mctsRolloutEpsilon?: number;
+    mctsRolloutTemperature?: number;
+    mctsRewardMode?: "heuristic" | "terminalOnly";
+    mctsRewardScale?: number;
     progressiveWideningEnabled?: boolean;
     progressiveWideningK?: number;
     progressiveWideningAlpha?: number;
+    progressiveWideningInitialWidth?: number;
 }
 
 const OPTION_KEYS = new Set([
@@ -97,9 +101,13 @@ const OPTION_KEYS = new Set([
     "mctsRolloutMaxTurns",
     "mctsRolloutMaxActions",
     "mctsRolloutEpsilon",
+    "mctsRolloutTemperature",
+    "mctsRewardMode",
+    "mctsRewardScale",
     "progressiveWideningEnabled",
     "progressiveWideningK",
     "progressiveWideningAlpha",
+    "progressiveWideningInitialWidth",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -256,7 +264,8 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             if (
                 option !== "random" &&
                 option !== "heuristic" &&
-                option !== "epsilonGreedy"
+                option !== "epsilonGreedy" &&
+                option !== "softmax"
             )
                 return null;
             continue;
@@ -265,10 +274,16 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             if (option !== "uct" && option !== "puct") return null;
             continue;
         }
+        if (key === "mctsRewardMode") {
+            if (option !== "heuristic" && option !== "terminalOnly") return null;
+            continue;
+        }
         if (
             key === "mctsExplorationConstant" ||
             key === "mctsCPuct" ||
             key === "mctsRolloutEpsilon" ||
+            key === "mctsRolloutTemperature" ||
+            key === "mctsRewardScale" ||
             key === "progressiveWideningK" ||
             key === "progressiveWideningAlpha"
         ) {
@@ -277,7 +292,9 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
                 !Number.isFinite(option) ||
                 option < 0 ||
                 ((key === "mctsRolloutEpsilon" || key === "progressiveWideningAlpha") &&
-                    option > 1)
+                    option > 1) ||
+                ((key === "mctsRolloutTemperature" || key === "mctsRewardScale") &&
+                    option <= 0)
             )
                 return null;
             continue;
@@ -288,6 +305,7 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             key === "mctsMaxTreeNodes" ||
             key === "mctsRolloutMaxTurns" ||
             key === "mctsRolloutMaxActions" ||
+            key === "progressiveWideningInitialWidth" ||
             key === "expectiminimaxMaxDepth" ||
             key === "expectiminimaxBranchWidth" ||
             key === "expectiminimaxNodeBudget" ||
@@ -463,6 +481,15 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.mctsRolloutEpsilon === undefined
             ? {}
             : { mctsRolloutEpsilon: value.mctsRolloutEpsilon as number }),
+        ...(value.mctsRolloutTemperature === undefined
+            ? {}
+            : { mctsRolloutTemperature: value.mctsRolloutTemperature as number }),
+        ...(value.mctsRewardMode === undefined
+            ? {}
+            : { mctsRewardMode: value.mctsRewardMode as BotDecisionOptions["mctsRewardMode"] }),
+        ...(value.mctsRewardScale === undefined
+            ? {}
+            : { mctsRewardScale: value.mctsRewardScale as number }),
         ...(value.progressiveWideningEnabled === undefined
             ? {}
             : { progressiveWideningEnabled: value.progressiveWideningEnabled === true }),
@@ -472,6 +499,9 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.progressiveWideningAlpha === undefined
             ? {}
             : { progressiveWideningAlpha: value.progressiveWideningAlpha as number }),
+        ...(value.progressiveWideningInitialWidth === undefined
+            ? {}
+            : { progressiveWideningInitialWidth: value.progressiveWideningInitialWidth as number }),
     };
 }
 
@@ -539,8 +569,12 @@ export function createBotDecisionSettings(
         mctsRolloutMaxTurns: options.mctsRolloutMaxTurns ?? 2,
         mctsRolloutMaxActions: options.mctsRolloutMaxActions ?? 48,
         mctsRolloutEpsilon: options.mctsRolloutEpsilon ?? 0.1,
+        mctsRolloutTemperature: options.mctsRolloutTemperature ?? 1,
+        mctsRewardMode: options.mctsRewardMode ?? "heuristic",
+        mctsRewardScale: options.mctsRewardScale ?? 500,
         progressiveWideningEnabled: options.progressiveWideningEnabled ?? true,
         progressiveWideningK: options.progressiveWideningK ?? 1.5,
         progressiveWideningAlpha: options.progressiveWideningAlpha ?? 0.5,
+        progressiveWideningInitialWidth: options.progressiveWideningInitialWidth ?? 2,
     };
 }

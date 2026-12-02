@@ -6,6 +6,7 @@ interface NumberFieldProps {
     readonly label: ReactNode;
     readonly min: number;
     readonly max: number;
+    readonly step?: number;
     readonly value: number | string;
     readonly onChange: (value: string) => void;
     readonly disabled?: boolean;
@@ -32,7 +33,15 @@ interface ProfileSelectProps {
     readonly onChange: (profile: BotProfile) => void;
 }
 
-export function NumberField({ label, min, max, value, onChange, disabled = false }: NumberFieldProps) {
+export function NumberField({
+    label,
+    min,
+    max,
+    step = 1,
+    value,
+    onChange,
+    disabled = false,
+}: NumberFieldProps) {
     return (
         <label className="settings-field">
             {label}
@@ -40,7 +49,7 @@ export function NumberField({ label, min, max, value, onChange, disabled = false
                 type="number"
                 min={min}
                 max={max}
-                step="1"
+                step={step}
                 value={value}
                 disabled={disabled}
                 onChange={(event) => onChange(event.currentTarget.value)}

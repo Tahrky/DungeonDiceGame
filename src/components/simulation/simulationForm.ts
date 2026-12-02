@@ -1,6 +1,6 @@
 import type { BotProfile } from "../../game/botStrategy";
 import { SIMULATION_DEFAULTS } from "../../data/configuration";
-import type { SimulationOptions } from "../../simulation/types";
+import type { PlayerSimulationOptions, SimulationOptions } from "../../simulation/types";
 import type { BotEngineType } from "../../simulation/types";
 import { createAITournamentPairs, createCrossProfilePairs } from "../../simulation/workerPool";
 import { isIntegerInRange } from "../../utils/guards";
@@ -39,6 +39,40 @@ export interface SimulationFormValues {
     readonly strategicTimeBudgetMs2: string;
     readonly maxAdaptiveNodeBudget2: string;
     readonly reservedCriticalNodes2: string;
+    mctsMaxIterations1: string;
+    mctsTimeBudgetMs1: string;
+    mctsMaxTreeNodes1: string;
+    mctsSelectionPolicy1: "uct" | "puct";
+    mctsCPuct1: string;
+    mctsUseHeuristicPriors1: boolean;
+    mctsRolloutPolicy1: "random" | "heuristic" | "epsilonGreedy" | "softmax";
+    mctsRolloutMaxTurns1: string;
+    mctsRolloutMaxActions1: string;
+    mctsRolloutEpsilon1: string;
+    mctsRolloutTemperature1: string;
+    mctsRewardMode1: "heuristic" | "terminalOnly";
+    mctsRewardScale1: string;
+    progressiveWideningEnabled1: boolean;
+    progressiveWideningK1: string;
+    progressiveWideningAlpha1: string;
+    progressiveWideningInitialWidth1: string;
+    mctsMaxIterations2: string;
+    mctsTimeBudgetMs2: string;
+    mctsMaxTreeNodes2: string;
+    mctsSelectionPolicy2: "uct" | "puct";
+    mctsCPuct2: string;
+    mctsUseHeuristicPriors2: boolean;
+    mctsRolloutPolicy2: "random" | "heuristic" | "epsilonGreedy" | "softmax";
+    mctsRolloutMaxTurns2: string;
+    mctsRolloutMaxActions2: string;
+    mctsRolloutEpsilon2: string;
+    mctsRolloutTemperature2: string;
+    mctsRewardMode2: "heuristic" | "terminalOnly";
+    mctsRewardScale2: string;
+    progressiveWideningEnabled2: boolean;
+    progressiveWideningK2: string;
+    progressiveWideningAlpha2: string;
+    progressiveWideningInitialWidth2: string;
     readonly simulationMode: "classic" | "engineTournament" | "engineProfileTournament";
     readonly engine1: BotEngineType;
     readonly engine2: BotEngineType;
@@ -98,6 +132,58 @@ function parseSearchValues(
     return parsed;
 }
 
+function parseMctsValues(
+    values: SimulationFormValues,
+    player: 1 | 2,
+): { error: string } | PlayerSimulationOptions {
+    const suffix = String(player);
+    const read = (name: string) => values[`${name}${suffix}` as keyof SimulationFormValues];
+    const parsed: PlayerSimulationOptions = {
+        mctsMaxIterations: Number(read("mctsMaxIterations")),
+        mctsTimeBudgetMs: Number(read("mctsTimeBudgetMs")),
+        mctsMaxTreeNodes: Number(read("mctsMaxTreeNodes")),
+        mctsSelectionPolicy: read("mctsSelectionPolicy") as "uct" | "puct",
+        mctsCPuct: Number(read("mctsCPuct")),
+        mctsUseHeuristicPriors: read("mctsUseHeuristicPriors") as boolean,
+        mctsRolloutPolicy: read("mctsRolloutPolicy") as PlayerSimulationOptions["mctsRolloutPolicy"],
+        mctsRolloutMaxTurns: Number(read("mctsRolloutMaxTurns")),
+        mctsRolloutMaxActions: Number(read("mctsRolloutMaxActions")),
+        mctsRolloutEpsilon: Number(read("mctsRolloutEpsilon")),
+        mctsRolloutTemperature: Number(read("mctsRolloutTemperature")),
+        mctsRewardMode: read("mctsRewardMode") as "heuristic" | "terminalOnly",
+        mctsRewardScale: Number(read("mctsRewardScale")),
+        progressiveWideningEnabled: read("progressiveWideningEnabled") as boolean,
+        progressiveWideningK: Number(read("progressiveWideningK")),
+        progressiveWideningAlpha: Number(read("progressiveWideningAlpha")),
+        progressiveWideningInitialWidth: Number(read("progressiveWideningInitialWidth")),
+    };
+    if (
+        !isIntegerInRange(parsed.mctsMaxIterations!, 0, 100000) ||
+        !isIntegerInRange(parsed.mctsTimeBudgetMs!, 0, 60000) ||
+        !isIntegerInRange(parsed.mctsMaxTreeNodes!, 1, 100000) ||
+        !isIntegerInRange(parsed.mctsRolloutMaxTurns!, 1, 100) ||
+        !isIntegerInRange(parsed.mctsRolloutMaxActions!, 1, 10000) ||
+        !isIntegerInRange(parsed.progressiveWideningInitialWidth!, 1, 10000) ||
+        !Number.isFinite(parsed.mctsCPuct) ||
+        parsed.mctsCPuct! < 0 ||
+        !Number.isFinite(parsed.mctsRolloutEpsilon) ||
+        parsed.mctsRolloutEpsilon! < 0 ||
+        parsed.mctsRolloutEpsilon! > 1 ||
+        !Number.isFinite(parsed.mctsRolloutTemperature) ||
+        parsed.mctsRolloutTemperature! <= 0 ||
+        !Number.isFinite(parsed.mctsRewardScale) ||
+        parsed.mctsRewardScale! <= 0 ||
+        !Number.isFinite(parsed.progressiveWideningK) ||
+        parsed.progressiveWideningK! < 0 ||
+        !Number.isFinite(parsed.progressiveWideningAlpha) ||
+        parsed.progressiveWideningAlpha! < 0 ||
+        parsed.progressiveWideningAlpha! > 1
+    ) {
+        return { error: `Les paramètres MCTS du joueur ${player} sont invalides.` };
+    }
+    return parsed;
+}
+
 export function createInitialFormValues(): SimulationFormValues {
     return {
         profile1: SIMULATION_DEFAULTS.profile1,
@@ -133,6 +219,40 @@ export function createInitialFormValues(): SimulationFormValues {
         strategicTimeBudgetMs2: String(SIMULATION_DEFAULTS.strategicTimeBudgetMs ?? 250),
         maxAdaptiveNodeBudget2: String(SIMULATION_DEFAULTS.maxAdaptiveNodeBudget ?? 1000),
         reservedCriticalNodes2: String(SIMULATION_DEFAULTS.reservedCriticalNodes ?? 500),
+        mctsMaxIterations1: "100",
+        mctsTimeBudgetMs1: "100",
+        mctsMaxTreeNodes1: "2500",
+        mctsSelectionPolicy1: "uct",
+        mctsCPuct1: "1",
+        mctsUseHeuristicPriors1: true,
+        mctsRolloutPolicy1: "heuristic",
+        mctsRolloutMaxTurns1: "2",
+        mctsRolloutMaxActions1: "48",
+        mctsRolloutEpsilon1: "0.1",
+        mctsRolloutTemperature1: "1",
+        mctsRewardMode1: "heuristic",
+        mctsRewardScale1: "500",
+        progressiveWideningEnabled1: true,
+        progressiveWideningK1: "1.5",
+        progressiveWideningAlpha1: "0.5",
+        progressiveWideningInitialWidth1: "2",
+        mctsMaxIterations2: "100",
+        mctsTimeBudgetMs2: "100",
+        mctsMaxTreeNodes2: "2500",
+        mctsSelectionPolicy2: "uct",
+        mctsCPuct2: "1",
+        mctsUseHeuristicPriors2: true,
+        mctsRolloutPolicy2: "heuristic",
+        mctsRolloutMaxTurns2: "2",
+        mctsRolloutMaxActions2: "48",
+        mctsRolloutEpsilon2: "0.1",
+        mctsRolloutTemperature2: "1",
+        mctsRewardMode2: "heuristic",
+        mctsRewardScale2: "500",
+        progressiveWideningEnabled2: true,
+        progressiveWideningK2: "1.5",
+        progressiveWideningAlpha2: "0.5",
+        progressiveWideningInitialWidth2: "2",
         simulationMode: SIMULATION_DEFAULTS.simulationMode,
         engine1: SIMULATION_DEFAULTS.engine1,
         engine2: SIMULATION_DEFAULTS.engine2,
@@ -145,6 +265,14 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
     const gameCount = options.engineTournament
         ? options.games / tournamentPairCount
         : options.games;
+    const mctsValue = <Key extends keyof PlayerSimulationOptions>(
+        player: 1 | 2,
+        key: Key,
+        fallback: NonNullable<PlayerSimulationOptions[Key]>,
+    ): NonNullable<PlayerSimulationOptions[Key]> =>
+        (options.playerOptions?.[player]?.[key] ??
+            options[key] ??
+            fallback) as NonNullable<PlayerSimulationOptions[Key]>;
     return {
         profile1: options.profile1,
         profile2: options.profile2,
@@ -242,6 +370,44 @@ export function getFormValuesFromOptions(options: SimulationOptions): Simulation
                 options.reservedCriticalNodes ??
                 500,
         ),
+        mctsMaxIterations1: String(mctsValue(1, "mctsMaxIterations", 100)),
+        mctsTimeBudgetMs1: String(mctsValue(1, "mctsTimeBudgetMs", 100)),
+        mctsMaxTreeNodes1: String(mctsValue(1, "mctsMaxTreeNodes", 2500)),
+        mctsSelectionPolicy1: mctsValue(1, "mctsSelectionPolicy", "uct"),
+        mctsCPuct1: String(mctsValue(1, "mctsCPuct", 1)),
+        mctsUseHeuristicPriors1: mctsValue(1, "mctsUseHeuristicPriors", true),
+        mctsRolloutPolicy1: mctsValue(1, "mctsRolloutPolicy", "heuristic"),
+        mctsRolloutMaxTurns1: String(mctsValue(1, "mctsRolloutMaxTurns", 2)),
+        mctsRolloutMaxActions1: String(mctsValue(1, "mctsRolloutMaxActions", 48)),
+        mctsRolloutEpsilon1: String(mctsValue(1, "mctsRolloutEpsilon", 0.1)),
+        mctsRolloutTemperature1: String(mctsValue(1, "mctsRolloutTemperature", 1)),
+        mctsRewardMode1: mctsValue(1, "mctsRewardMode", "heuristic"),
+        mctsRewardScale1: String(mctsValue(1, "mctsRewardScale", 500)),
+        progressiveWideningEnabled1: mctsValue(1, "progressiveWideningEnabled", true),
+        progressiveWideningK1: String(mctsValue(1, "progressiveWideningK", 1.5)),
+        progressiveWideningAlpha1: String(mctsValue(1, "progressiveWideningAlpha", 0.5)),
+        progressiveWideningInitialWidth1: String(
+            mctsValue(1, "progressiveWideningInitialWidth", 2),
+        ),
+        mctsMaxIterations2: String(mctsValue(2, "mctsMaxIterations", 100)),
+        mctsTimeBudgetMs2: String(mctsValue(2, "mctsTimeBudgetMs", 100)),
+        mctsMaxTreeNodes2: String(mctsValue(2, "mctsMaxTreeNodes", 2500)),
+        mctsSelectionPolicy2: mctsValue(2, "mctsSelectionPolicy", "uct"),
+        mctsCPuct2: String(mctsValue(2, "mctsCPuct", 1)),
+        mctsUseHeuristicPriors2: mctsValue(2, "mctsUseHeuristicPriors", true),
+        mctsRolloutPolicy2: mctsValue(2, "mctsRolloutPolicy", "heuristic"),
+        mctsRolloutMaxTurns2: String(mctsValue(2, "mctsRolloutMaxTurns", 2)),
+        mctsRolloutMaxActions2: String(mctsValue(2, "mctsRolloutMaxActions", 48)),
+        mctsRolloutEpsilon2: String(mctsValue(2, "mctsRolloutEpsilon", 0.1)),
+        mctsRolloutTemperature2: String(mctsValue(2, "mctsRolloutTemperature", 1)),
+        mctsRewardMode2: mctsValue(2, "mctsRewardMode", "heuristic"),
+        mctsRewardScale2: String(mctsValue(2, "mctsRewardScale", 500)),
+        progressiveWideningEnabled2: mctsValue(2, "progressiveWideningEnabled", true),
+        progressiveWideningK2: String(mctsValue(2, "progressiveWideningK", 1.5)),
+        progressiveWideningAlpha2: String(mctsValue(2, "progressiveWideningAlpha", 0.5)),
+        progressiveWideningInitialWidth2: String(
+            mctsValue(2, "progressiveWideningInitialWidth", 2),
+        ),
         simulationMode: options.engineTournament
             ? options.tournamentProfiles
                 ? "engineProfileTournament"
@@ -301,6 +467,10 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
         values.reservedCriticalNodes2,
     );
     if ("error" in search2) return search2;
+    const mcts1 = parseMctsValues(values, 1);
+    if ("error" in mcts1) return mcts1;
+    const mcts2 = parseMctsValues(values, 2);
+    if ("error" in mcts2) return mcts2;
 
     const profilePairs =
         values.simulationMode === "engineProfileTournament"
@@ -335,15 +505,18 @@ export function buildSimulationOptions(values: SimulationFormValues): Simulation
             adaptiveSearchEnabled: values.adaptiveSearchEnabled,
             maxAdaptiveNodeBudget,
             reservedCriticalNodes,
+            ...mcts1,
             ...(values.simulationMode === "classic"
                 ? {
                       playerOptions: {
                           1: {
                               ...search1,
+                              ...mcts1,
                               adaptiveSearchEnabled: values.adaptiveSearchEnabled1,
                           },
                           2: {
                               ...search2,
+                              ...mcts2,
                               adaptiveSearchEnabled: values.adaptiveSearchEnabled2,
                           },
                       },

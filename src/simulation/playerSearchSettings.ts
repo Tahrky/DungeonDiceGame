@@ -70,6 +70,12 @@ export function configurePlayerSearch(
         playerOptions?.mctsRolloutMaxActions ?? options.mctsRolloutMaxActions ?? 48;
     state.mctsRolloutEpsilon =
         playerOptions?.mctsRolloutEpsilon ?? options.mctsRolloutEpsilon ?? 0.1;
+    state.mctsRolloutTemperature =
+        playerOptions?.mctsRolloutTemperature ?? options.mctsRolloutTemperature ?? 1;
+    state.mctsRewardMode =
+        playerOptions?.mctsRewardMode ?? options.mctsRewardMode ?? "heuristic";
+    state.mctsRewardScale =
+        playerOptions?.mctsRewardScale ?? options.mctsRewardScale ?? 500;
     state.progressiveWideningEnabled =
         playerOptions?.progressiveWideningEnabled ??
         options.progressiveWideningEnabled ??
@@ -78,4 +84,8 @@ export function configurePlayerSearch(
         playerOptions?.progressiveWideningK ?? options.progressiveWideningK ?? 1.5;
     state.progressiveWideningAlpha =
         playerOptions?.progressiveWideningAlpha ?? options.progressiveWideningAlpha ?? 0.5;
+    state.progressiveWideningInitialWidth =
+        playerOptions?.progressiveWideningInitialWidth ??
+        options.progressiveWideningInitialWidth ??
+        2;
 }

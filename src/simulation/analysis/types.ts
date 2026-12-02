@@ -100,12 +100,38 @@ export interface AnalyzablePlayerStats {
     evaluationCacheMisses?: number;
     mctsDecisions?: number;
     mctsIterations?: number;
+    mctsIterationBudget?: number;
+    mctsTimeBudgetMs?: number;
+    mctsElapsedMs?: number;
     mctsDecisionNodes?: number;
     mctsChanceNodes?: number;
     mctsRollouts?: number;
     mctsRolloutsInterrupted?: number;
+    mctsRolloutsDiscarded?: number;
     mctsRolloutActions?: number;
+    mctsRolloutTurns?: number;
     mctsDepthReached?: number;
+    mctsRootActionCount?: number;
+    mctsRootActionsVisited?: number;
+    mctsRootActionsRepeated?: number;
+    mctsRootActionsUnvisited?: number;
+    mctsPuctSelections?: number;
+    mctsPriorEntropy?: number;
+    mctsRootLegalActions?: number;
+    mctsRootExpandedActions?: number;
+    mctsRolloutCandidates?: number;
+    mctsRolloutNoActions?: number;
+    mctsNoLegalActions?: number;
+    mctsPlayerMismatches?: number;
+    mctsInvalidActions?: number;
+    mctsSearchInterruptedBeforeFirstExpansion?: number;
+    mctsFallbackActions?: number;
+    mctsForcedPasses?: number;
+    mctsTreeForcedTurnTransitions?: number;
+    mctsRolloutForcedTurnTransitions?: number;
+    mctsPriorMatchedActions?: number;
+    mctsPriorMissingMatches?: number;
+    mctsNoActionReasons?: Record<string, number>;
     strategicDecisions?: Partial<
         Record<
             "convert" | "summon" | "move" | "attack",

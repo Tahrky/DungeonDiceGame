@@ -100,13 +100,41 @@ function isStatistics(value: unknown): value is AnalyzablePlayerStats {
         [
             "mctsDecisions",
             "mctsIterations",
+            "mctsIterationBudget",
+            "mctsTimeBudgetMs",
+            "mctsElapsedMs",
             "mctsDecisionNodes",
             "mctsChanceNodes",
             "mctsRollouts",
             "mctsRolloutsInterrupted",
+            "mctsRolloutsDiscarded",
             "mctsRolloutActions",
+            "mctsRolloutTurns",
             "mctsDepthReached",
-        ].every((key) => value[key] === undefined || isNumber(value[key]))
+            "mctsRootActionCount",
+            "mctsRootActionsVisited",
+            "mctsRootActionsRepeated",
+            "mctsRootActionsUnvisited",
+            "mctsPuctSelections",
+            "mctsPriorEntropy",
+            "mctsRootLegalActions",
+            "mctsRootExpandedActions",
+            "mctsRolloutCandidates",
+            "mctsRolloutNoActions",
+            "mctsNoLegalActions",
+            "mctsPlayerMismatches",
+            "mctsInvalidActions",
+            "mctsSearchInterruptedBeforeFirstExpansion",
+            "mctsFallbackActions",
+            "mctsForcedPasses",
+            "mctsTreeForcedTurnTransitions",
+            "mctsRolloutForcedTurnTransitions",
+            "mctsPriorMatchedActions",
+            "mctsPriorMissingMatches",
+        ].every((key) => value[key] === undefined || isNumber(value[key])) &&
+        (value.mctsNoActionReasons === undefined ||
+            (isRecord(value.mctsNoActionReasons) &&
+                Object.values(value.mctsNoActionReasons).every(isNumber)))
     );
 }
 

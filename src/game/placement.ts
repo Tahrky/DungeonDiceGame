@@ -75,6 +75,9 @@ export function findValidPlacements(
     options: Omit<PlacementSearchOptions, "scorePlacement">,
 ): PatternPlacement[] {
     const placements = new Map<string, PatternPlacement>();
+    const shouldStop = options.shouldStop
+        ? () => placements.size > 0 && options.shouldStop!()
+        : undefined;
     visitPlacements(
         options.patterns.flatMap(getTransformedPatterns),
         options,
@@ -86,34 +89,45 @@ export function findValidPlacements(
             placements.set(key, { position, cells });
             return false;
         },
+        shouldStop,
     );
     return [...placements.values()];
 }
 
 export function createInitialDeploymentProtection(
     options: Omit<PlacementSearchOptions, "scorePlacement">,
+    canSkipCheck?: (candidateCells: readonly Position[]) => boolean,
 ): ((candidateCells: readonly Position[]) => boolean) | null {
-    const placements = findValidPlacements(options);
-    if (placements.length === 0) return null;
+    if (!hasValidPlacement(options)) return null;
 
-    const placementsByCell = new Map<string, number[]>();
-    placements.forEach(({ cells }, placementIndex) => {
-        for (const cell of cells) {
-            const key = positionKey(cell);
-            const overlapping = placementsByCell.get(key) ?? [];
-            overlapping.push(placementIndex);
-            placementsByCell.set(key, overlapping);
-        }
-    });
+    let placementsByCell: Map<string, number[]> | undefined;
+    let placementCount = 0;
+    const indexPlacements = () => {
+        const placements = findValidPlacements(options);
+        placementCount = placements.length;
+        placementsByCell = new Map();
+        placements.forEach(({ cells }, placementIndex) => {
+            for (const cell of cells) {
+                const key = positionKey(cell);
+                const overlapping = placementsByCell.get(key) ?? [];
+                overlapping.push(placementIndex);
+                placementsByCell.set(key, overlapping);
+            }
+        });
+    };
 
     return (candidateCells) => {
+        if (canSkipCheck?.(candidateCells)) return true;
+        if (!placementsByCell) indexPlacements();
+        if (placementCount === 0) return true;
+
         const blockedPlacements = new Set<number>();
         for (const cell of candidateCells) {
             for (const placementIndex of placementsByCell.get(positionKey(cell)) ?? []) {
                 blockedPlacements.add(placementIndex);
             }
         }
-        return blockedPlacements.size < placements.length;
+        return blockedPlacements.size < placementCount;
     };
 }
 
@@ -155,12 +169,15 @@ function visitPlacements(
     context: PlacementSearchContext,
     firstValid: boolean,
     visit: (placement: ScoredPlacement) => boolean,
+    shouldStop?: () => boolean,
 ): void {
+    let tested = 0;
     for (const pattern of transformedPatterns) {
         if (pattern.length !== 6 || !hasUniqueCells(pattern)) continue;
 
         for (const y of context.rows) {
             for (const x of context.columns) {
+                if ((tested++ & 63) === 0 && shouldStop?.()) return;
                 if (options.diagnostics) options.diagnostics.tested++;
                 const placement = scoreTransformedPatternPlacement(
                     pattern,

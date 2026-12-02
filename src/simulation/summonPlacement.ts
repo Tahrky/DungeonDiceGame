@@ -32,6 +32,26 @@ import {
 
 const SUMMON_PAIR_PLACEMENT_CANDIDATES = 3;
 
+const FIRST_DEPLOYMENT_REACH = (() => {
+    let span = 0;
+    for (const pattern of PLACEMENT_PATTERNS) {
+        if (pattern.length !== 6) continue;
+        const xs = pattern.map(({ x }) => x);
+        const ys = pattern.map(({ y }) => y);
+        span = Math.max(span, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    }
+    return span + 1;
+})();
+
+function mayOverlapFirstDeployment(cells: readonly Position[], start: Position): boolean {
+    // Every legal footprint includes a start-adjacent cell and cannot extend beyond its pattern span.
+    return cells.some(
+        ({ x, y }) =>
+            Math.abs(x - start.x) <= FIRST_DEPLOYMENT_REACH &&
+            Math.abs(y - start.y) <= FIRST_DEPLOYMENT_REACH,
+    );
+}
+
 export interface SummonChoice {
     readonly monster: Monster;
     readonly placement: PatternPlacement;
@@ -69,15 +89,18 @@ function getFirstDeploymentProtection(
         ...occupiedCells.map(positionKey).sort(),
     ].join(";");
     if (state.placementProtectionCache?.key !== placementKey) {
-        const preservesFirstDeployment = createInitialDeploymentProtection({
-            patterns: PLACEMENT_PATTERNS,
-            boardWidth: board.width,
-            boardHeight: board.height,
-            start: opponentStart,
-            occupiedCells,
-            connectedCells: [opponentStart],
-            blockedCells,
-        });
+        const preservesFirstDeployment = createInitialDeploymentProtection(
+            {
+                patterns: PLACEMENT_PATTERNS,
+                boardWidth: board.width,
+                boardHeight: board.height,
+                start: opponentStart,
+                occupiedCells,
+                connectedCells: [opponentStart],
+                blockedCells,
+            },
+            (cells) => !mayOverlapFirstDeployment(cells, opponentStart),
+        );
         if (preservesFirstDeployment) {
             state.placementProtectionCache = { key: placementKey, preservesFirstDeployment };
         } else {
@@ -276,9 +299,14 @@ export function findSummonPlacementChoices(
     limit = SUMMON_PAIR_PLACEMENT_CANDIDATES,
     allSpawnPositions = false,
     diagnostics?: PlacementSearchDiagnostics,
+    shouldStop?: () => boolean,
 ): PatternPlacement[] {
     const context = createSummonSearchContext(state, board, player);
-    const searchOptions = diagnostics ? { ...context.options, diagnostics } : context.options;
+    const searchOptions = {
+        ...context.options,
+        ...(diagnostics ? { diagnostics } : {}),
+        ...(shouldStop ? { shouldStop } : {}),
+    };
     if (allSpawnPositions) {
         return findValidPlacements(searchOptions).flatMap(({ cells }) =>
             cells

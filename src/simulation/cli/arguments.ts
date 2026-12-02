@@ -63,6 +63,14 @@ const SIMULATION_OPTIONS = new Set([
     "--mcts-rollout-policy",
     "--mcts-rollout-turns",
     "--mcts-rollout-actions",
+    "--mcts-rollout-epsilon",
+    "--mcts-rollout-temperature",
+    "--mcts-reward-mode",
+    "--mcts-reward-scale",
+    "--mcts-pw-k",
+    "--mcts-pw-alpha",
+    "--mcts-pw-width",
+    "--no-mcts-progressive-widening",
     "--search-mode",
     "--cross-profile",
     "--train-bots",
@@ -241,15 +249,72 @@ export function parseSimulationArguments(
         : undefined;
     if (
         mctsRolloutPolicy !== undefined &&
-        !["random", "heuristic", "epsilonGreedy"].includes(mctsRolloutPolicy)
+        !["random", "heuristic", "epsilonGreedy", "softmax"].includes(mctsRolloutPolicy)
     ) {
-        throw new Error("--mcts-rollout-policy doit être random, heuristic ou epsilonGreedy.");
+        throw new Error(
+            "--mcts-rollout-policy doit être random, heuristic, epsilonGreedy ou softmax.",
+        );
     }
     const mctsRolloutMaxTurns = args.includes("--mcts-rollout-turns")
         ? readIntegerOption(args, "--mcts-rollout-turns", 2, 1, 100)
         : undefined;
     const mctsRolloutMaxActions = args.includes("--mcts-rollout-actions")
         ? readIntegerOption(args, "--mcts-rollout-actions", 48, 1, 10_000)
+        : undefined;
+    const mctsRolloutEpsilon = args.includes("--mcts-rollout-epsilon")
+        ? Number(readOption(args, "--mcts-rollout-epsilon", "0.1"))
+        : undefined;
+    if (
+        mctsRolloutEpsilon !== undefined &&
+        (!Number.isFinite(mctsRolloutEpsilon) ||
+            mctsRolloutEpsilon < 0 ||
+            mctsRolloutEpsilon > 1)
+    ) {
+        throw new Error("--mcts-rollout-epsilon doit être compris entre 0 et 1.");
+    }
+    const mctsRolloutTemperature = args.includes("--mcts-rollout-temperature")
+        ? Number(readOption(args, "--mcts-rollout-temperature", "1"))
+        : undefined;
+    if (
+        mctsRolloutTemperature !== undefined &&
+        (!Number.isFinite(mctsRolloutTemperature) || mctsRolloutTemperature <= 0)
+    ) {
+        throw new Error("--mcts-rollout-temperature doit être supérieur à 0.");
+    }
+    const mctsRewardMode = args.includes("--mcts-reward-mode")
+        ? readOption(args, "--mcts-reward-mode", "heuristic")
+        : undefined;
+    if (
+        mctsRewardMode !== undefined &&
+        mctsRewardMode !== "heuristic" &&
+        mctsRewardMode !== "terminalOnly"
+    ) {
+        throw new Error("--mcts-reward-mode doit être heuristic ou terminalOnly.");
+    }
+    const mctsRewardScale = args.includes("--mcts-reward-scale")
+        ? Number(readOption(args, "--mcts-reward-scale", "500"))
+        : undefined;
+    if (mctsRewardScale !== undefined && (!Number.isFinite(mctsRewardScale) || mctsRewardScale <= 0)) {
+        throw new Error("--mcts-reward-scale doit être supérieur à 0.");
+    }
+    const progressiveWideningK = args.includes("--mcts-pw-k")
+        ? Number(readOption(args, "--mcts-pw-k", "1.5"))
+        : undefined;
+    const progressiveWideningAlpha = args.includes("--mcts-pw-alpha")
+        ? Number(readOption(args, "--mcts-pw-alpha", "0.5"))
+        : undefined;
+    if (
+        (progressiveWideningK !== undefined &&
+            (!Number.isFinite(progressiveWideningK) || progressiveWideningK < 0)) ||
+        (progressiveWideningAlpha !== undefined &&
+            (!Number.isFinite(progressiveWideningAlpha) ||
+                progressiveWideningAlpha < 0 ||
+                progressiveWideningAlpha > 1))
+    ) {
+        throw new Error("--mcts-pw-k doit être positif et --mcts-pw-alpha compris entre 0 et 1.");
+    }
+    const progressiveWideningInitialWidth = args.includes("--mcts-pw-width")
+        ? readIntegerOption(args, "--mcts-pw-width", 2, 1, 10_000)
         : undefined;
     const maxAdaptiveNodeBudget = args.includes("--max-adaptive-nodes")
         ? readIntegerOption(args, "--max-adaptive-nodes", 500, 1, 100000)
@@ -380,6 +445,20 @@ export function parseSimulationArguments(
               }),
         ...(mctsRolloutMaxTurns === undefined ? {} : { mctsRolloutMaxTurns }),
         ...(mctsRolloutMaxActions === undefined ? {} : { mctsRolloutMaxActions }),
+        ...(mctsRolloutEpsilon === undefined ? {} : { mctsRolloutEpsilon }),
+        ...(mctsRolloutTemperature === undefined ? {} : { mctsRolloutTemperature }),
+        ...(mctsRewardMode === undefined
+            ? {}
+            : { mctsRewardMode: mctsRewardMode as SimulationOptions["mctsRewardMode"] }),
+        ...(mctsRewardScale === undefined ? {} : { mctsRewardScale }),
+        ...(progressiveWideningK === undefined ? {} : { progressiveWideningK }),
+        ...(progressiveWideningAlpha === undefined ? {} : { progressiveWideningAlpha }),
+        ...(progressiveWideningInitialWidth === undefined
+            ? {}
+            : { progressiveWideningInitialWidth }),
+        ...(args.includes("--no-mcts-progressive-widening")
+            ? { progressiveWideningEnabled: false }
+            : {}),
         ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),
         ...(maxAdaptiveNodeBudget === undefined ? {} : { maxAdaptiveNodeBudget }),
         ...(reservedCriticalNodes === undefined ? {} : { reservedCriticalNodes }),

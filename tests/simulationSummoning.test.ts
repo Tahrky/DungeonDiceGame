@@ -20,6 +20,8 @@ import {
     findSummonPlacementChoices,
 } from "../src/simulation/summonPlacement";
 import { getPlacementReplyPenalty } from "../src/simulation/placementReply";
+import { PLACEMENT_PATTERNS } from "../src/data/placementPatterns";
+import { createInitialDeploymentProtection, findValidPlacements } from "../src/game/placement";
 import { getAvailableAttackChoices } from "../src/simulation/combat/attackChoices";
 import { DEFAULT_BOT_STRATEGY_WEIGHTS } from "../src/game/botStrategy";
 import {
@@ -85,6 +87,38 @@ describe("invocations tactiques de simulation", () => {
         const topPlacements = findSummonPlacementChoices(state, board, 1, 3);
 
         expect(topPlacements).toEqual(allPlacements.slice(0, 3));
+    });
+
+    it("preserves first-deployment legality with lazy protection checks", () => {
+        const state = createMatchState(false);
+        const board = createCustomBoard(15, 15);
+        state.monsters = [];
+        state.protectFirstDeployment = true;
+        const starts = getStartingPositions(board);
+        const occupiedCells = [starts[1], starts[2]];
+        const protectOpponentDeployment = createInitialDeploymentProtection({
+            patterns: PLACEMENT_PATTERNS,
+            boardWidth: board.width,
+            boardHeight: board.height,
+            start: starts[2],
+            occupiedCells,
+            connectedCells: [starts[2]],
+            blockedCells: board.blockedCells,
+        });
+        if (!protectOpponentDeployment) throw new Error("Protection initiale attendue.");
+        const expected = findValidPlacements({
+            patterns: PLACEMENT_PATTERNS,
+            boardWidth: board.width,
+            boardHeight: board.height,
+            start: starts[1],
+            occupiedCells,
+            connectedCells: [starts[1]],
+            blockedCells: board.blockedCells,
+        })
+            .filter(({ cells }) => protectOpponentDeployment(cells))
+            .flatMap(({ cells }) => cells.map((position) => ({ position, cells })));
+
+        expect(findSummonPlacementChoices(state, board, 1, Infinity, true)).toEqual(expected);
     });
 
     it("limite chaque type par joueur, même après élimination, sans payer une invocation interdite", () => {

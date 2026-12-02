@@ -64,13 +64,17 @@ export interface PlayerSimulationOptions {
     mctsSelectionPolicy?: "uct" | "puct";
     mctsCPuct?: number;
     mctsUseHeuristicPriors?: boolean;
-    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+    mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy" | "softmax";
     mctsRolloutMaxTurns?: number;
     mctsRolloutMaxActions?: number;
     mctsRolloutEpsilon?: number;
+    mctsRolloutTemperature?: number;
+    mctsRewardMode?: "heuristic" | "terminalOnly";
+    mctsRewardScale?: number;
     progressiveWideningEnabled?: boolean;
     progressiveWideningK?: number;
     progressiveWideningAlpha?: number;
+    progressiveWideningInitialWidth?: number;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {
@@ -132,6 +136,58 @@ export interface SimulationEvent {
         positionsExplored: number;
         selectedAction: string;
     };
+}
+
+export type MctsNoActionReason =
+    | "no-legal-action"
+    | "player-state-mismatch"
+    | "candidate-generation-empty"
+    | "search-not-started"
+    | "search-interrupted"
+    | "no-root-child-visited"
+    | "invalid-selected-action";
+
+export interface MctsDiagnostics {
+    turn: number;
+    player: PlayerId;
+    profile: BotProfile;
+    phase: "strategic";
+    resources: DiceReserve;
+    selectionPolicy: "uct" | "puct";
+    useHeuristicPriors: boolean;
+    rolloutPolicy: "random" | "heuristic" | "epsilonGreedy" | "softmax";
+    rewardMode: "heuristic" | "terminalOnly";
+    rewardScale: number;
+    progressiveWideningEnabled: boolean;
+    progressiveWideningK: number;
+    progressiveWideningAlpha: number;
+    progressiveWideningInitialWidth: number;
+    rootSearchSetupElapsedMs: number;
+    rootActionGenerationElapsedMs: number;
+    rootActionPreparationElapsedMs: number;
+    rootActionSelectionElapsedMs: number;
+    rolloutActionSelectionElapsedMs: number;
+    rootActionGenerationInterrupted: boolean;
+    fallbackActionElapsedMs: number;
+    rootLegalActionCount: number;
+    rootExpandedActionCount: number;
+    rootVisitedActionCount: number;
+    rootUnvisitedActionCount: number;
+    rolloutCandidateActionCount: number;
+    rolloutNoActionCount: number;
+    noLegalActionCount: number;
+    playerMismatchCount: number;
+    invalidActionCount: number;
+    searchInterruptedBeforeFirstExpansion: number;
+    fallbackActionCount: number;
+    forcedPassCount: number;
+    treeForcedTurnTransitionCount: number;
+    rolloutForcedTurnTransitionCount: number;
+    priorMatchedActionCount: number;
+    priorMissingMatchCount: number;
+    priorSum: number;
+    rootActionCategories: Record<string, number>;
+    noActionReasons: Partial<Record<MctsNoActionReason, number>>;
 }
 
 export interface PlayerSimulationStats {
@@ -225,12 +281,38 @@ export interface PlayerSimulationStats {
     evaluationCacheMisses: number;
     mctsDecisions?: number;
     mctsIterations?: number;
+    mctsIterationBudget?: number;
+    mctsTimeBudgetMs?: number;
+    mctsElapsedMs?: number;
     mctsDecisionNodes?: number;
     mctsChanceNodes?: number;
     mctsRollouts?: number;
     mctsRolloutsInterrupted?: number;
+    mctsRolloutsDiscarded?: number;
     mctsRolloutActions?: number;
+    mctsRolloutTurns?: number;
     mctsDepthReached?: number;
+    mctsRootActionCount?: number;
+    mctsRootActionsVisited?: number;
+    mctsRootActionsRepeated?: number;
+    mctsRootActionsUnvisited?: number;
+    mctsPuctSelections?: number;
+    mctsPriorEntropy?: number;
+    mctsRootLegalActions?: number;
+    mctsRootExpandedActions?: number;
+    mctsRolloutCandidates?: number;
+    mctsRolloutNoActions?: number;
+    mctsNoLegalActions?: number;
+    mctsPlayerMismatches?: number;
+    mctsInvalidActions?: number;
+    mctsSearchInterruptedBeforeFirstExpansion?: number;
+    mctsFallbackActions?: number;
+    mctsForcedPasses?: number;
+    mctsTreeForcedTurnTransitions?: number;
+    mctsRolloutForcedTurnTransitions?: number;
+    mctsPriorMatchedActions?: number;
+    mctsPriorMissingMatches?: number;
+    mctsNoActionReasons?: Partial<Record<MctsNoActionReason, number>>;
 
     strategicDecisions?: Partial<
         Record<
@@ -317,6 +399,7 @@ export interface TacticalDecisionTrace {
         features: TacticalAttackValue;
         score: number;
         mctsVisits?: number;
+        mctsPrior?: number;
         searchScore?: number;
         searchRank?: number;
         rootSearchStatus?: RootSearchStatus;
@@ -359,8 +442,21 @@ export interface DecisionSearchSummary {
     mctsIterationBudget?: number;
     mctsRollouts?: number;
     mctsRolloutsInterrupted?: number;
+    mctsRolloutsDiscarded?: number;
     mctsDecisionNodes?: number;
     mctsChanceNodes?: number;
+    mctsElapsedMs?: number;
+    mctsTimeBudgetMs?: number;
+    mctsRootActionCount?: number;
+    mctsRootActionsVisited?: number;
+    mctsRootActionsRepeated?: number;
+    mctsRootActionsUnvisited?: number;
+    mctsPuctSelections?: number;
+    mctsPriorEntropy?: number;
+    mctsDiagnostics?: MctsDiagnostics;
+    mctsRolloutMeanActions?: number;
+    mctsRolloutMeanTurns?: number;
+    mctsStopReason?: "iterations" | "timeBudget" | "treeLimit" | "cancelled" | "noLegalActions";
     limitReason?: "nodes" | "work" | "time";
     workBreakdown?: {
         candidateGenerated: number;
@@ -448,13 +544,17 @@ export interface DecisionTraceSnapshot {
         mctsSelectionPolicy?: "uct" | "puct";
         mctsCPuct?: number;
         mctsUseHeuristicPriors?: boolean;
-        mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy";
+        mctsRolloutPolicy?: "random" | "heuristic" | "epsilonGreedy" | "softmax";
         mctsRolloutMaxTurns?: number;
         mctsRolloutMaxActions?: number;
         mctsRolloutEpsilon?: number;
+        mctsRolloutTemperature?: number;
+        mctsRewardMode?: "heuristic" | "terminalOnly";
+        mctsRewardScale?: number;
         progressiveWideningEnabled?: boolean;
         progressiveWideningK?: number;
         progressiveWideningAlpha?: number;
+        progressiveWideningInitialWidth?: number;
     };
 }
 
