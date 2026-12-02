@@ -11,11 +11,19 @@ import {
     applyStrategicAction,
     type StrategicDecisionContext,
 } from "../src/simulation/strategicDecision";
-import { generateLegalStrategicActions, getDiceOutcomes } from "../src/simulation/strategicActions";
+import {
+    evaluateContextPotential,
+    generateLegalStrategicActions,
+    getDiceOutcomes,
+    scoreAction,
+} from "../src/simulation/strategicActions";
 import { findConfirmedImmediateWinMiss } from "../src/simulation/decisionErrorEvidence";
 import { decisionActionIdentity } from "../src/simulation/decisionActionIdentity";
 import { ADAPTIVE_SEARCH_PRESETS, allocateAdaptiveSearch } from "../src/simulation/adaptiveSearch";
-import { createStats, type MatchState } from "../src/simulation/matchState";
+import { cloneMatchState, createStats, type MatchState } from "../src/simulation/matchState";
+import { finishPlayerTurn } from "../src/simulation/combat/turnFlow";
+import { configurePlayerSearch } from "../src/simulation/playerSearchSettings";
+import type { SimulationOptions } from "../src/simulation/types";
 import type { SearchBudget } from "../src/simulation/strategicSearchBudget";
 import {
     createSearchOptimizationCounters,
@@ -155,6 +163,7 @@ describe.each(ENGINES)("moteur stratégique %s", (engine) => {
         if (action?.type !== "move") return;
         expect(action.movement.path[0]).toEqual({ x: 1, y: 4 });
         expect(action.movement.path.length).toBeGreaterThan(1);
+        expect(action.movement.routeProgress).toBeGreaterThan(0);
     });
 
     it("compare les attaques avec les autres catégories dans le même espace", () => {
@@ -307,12 +316,112 @@ it("exécute une victoire immédiate sans consommer de budget de recherche", () 
     context.state.health[2] = 1;
     addMonster(context, "finisher", "ghost", 1, 7, 4);
     context.state.reserves[1].attack = 1;
+    context.state.statistics[1].turnsSinceLastAttack = 4;
+    context.state.antiStagnation = {
+        1: { enabled: true, threshold: 2, intensity: 10_000 },
+    };
 
     expect(chooseStrategicAction(context, 1)?.type).toBe("attack");
     const trace = context.state.decisionTraces?.[0];
     expect(trace?.criticality).toBe("critical");
     expect(trace?.criticalityReasons).toContain("victoire immédiate disponible");
     expect(context.state.statistics[1].searchNodes).toBe(0);
+    expect(context.state.statistics[1].antiStagnationTriggers).toBe(0);
+});
+
+it("applique le bonus de progression aux moteurs expérimentaux, sans modifier HEURISTIC", () => {
+    const minimax = createContext("minimax");
+    addMonster(minimax, "traveler", "ghost", 1, 1, 4);
+    minimax.state.reserves[1].movement = 1;
+    const move = generateLegalStrategicActions(minimax, 1).find((action) => action.type === "move");
+    if (move?.type !== "move") throw new Error("Déplacement attendu.");
+
+    minimax.state.experimentalRouteProgress = { 1: true };
+    const withProgress = scoreAction(minimax, 1, move);
+    const withoutProgress = scoreAction(minimax, 1, {
+        ...move,
+        movement: { ...move.movement, routeProgress: 0 },
+    });
+    expect(withProgress).not.toBeNull();
+    expect(withoutProgress).not.toBeNull();
+    expect(withProgress!.score - withoutProgress!.score).toBeCloseTo(
+        move.movement.routeProgress * 4 * DEFAULT_BOT_STRATEGY_WEIGHTS.movementRoute,
+    );
+
+    const heuristic = createContext("heuristic");
+    addMonster(heuristic, "traveler", "ghost", 1, 1, 4);
+    heuristic.state.reserves[1].movement = 1;
+    const heuristicMove = generateLegalStrategicActions(heuristic, 1).find(
+        (action) => action.type === "move",
+    );
+    if (heuristicMove?.type !== "move") throw new Error("Déplacement attendu.");
+    heuristic.state.experimentalRouteProgress = { 1: true };
+    const heuristicWithSetting = scoreAction(heuristic, 1, heuristicMove);
+    const heuristicWithoutSetting = scoreAction(heuristic, 1, {
+        ...heuristicMove,
+        movement: { ...heuristicMove.movement, routeProgress: 0 },
+    });
+    expect(heuristicWithSetting?.score).toBe(heuristicWithoutSetting?.score);
+});
+
+it("déclenche l'anti-stagnation et choisit une avancée sûre après le seuil", () => {
+    const context = createContext("minimax");
+    addMonster(context, "traveler", "ghost", 1, 1, 4);
+    context.state.reserves[1].movement = 1;
+    context.state.statistics[1].turnsSinceLastAttack = 2;
+    context.state.antiStagnation = {
+        1: { enabled: true, threshold: 2, intensity: 10_000 },
+    };
+
+    const action = chooseStrategicAction(context, 1);
+
+    expect(action?.type).toBe("move");
+    if (action?.type === "move") expect(action.movement.routeProgress).toBeGreaterThan(0);
+    expect(context.state.statistics[1].antiStagnationTriggers).toBe(1);
+    expect(context.state.statistics[1].progressionActionsSelected).toBe(1);
+});
+
+it("copie et met à jour le compteur des tours depuis la dernière attaque", () => {
+    const state = createState("minimax");
+    state.attacksThisTurn = { 1: false, 2: false };
+    state.statistics[1].turnsSinceLastAttack = 2;
+
+    const clone = cloneMatchState(state);
+    expect(clone.statistics[1].turnsSinceLastAttack).toBe(2);
+    finishPlayerTurn(state, 1);
+    expect(state.statistics[1].turnsSinceLastAttack).toBe(3);
+
+    state.attacksThisTurn![1] = true;
+    finishPlayerTurn(state, 1);
+    expect(state.statistics[1].turnsSinceLastAttack).toBe(0);
+    expect(state.attacksThisTurn![1]).toBe(false);
+});
+
+it("applique les options anti-stagnation globales avec priorité aux réglages par joueur", () => {
+    const context = createContext("minimax");
+    const options: SimulationOptions = {
+        games: 1,
+        seed: 1,
+        maxTurns: 1,
+        profile1: "balanced",
+        profile2: "balanced",
+        experimentalRouteProgress: true,
+        antiStagnationEnabled: true,
+        antiStagnationThreshold: 2,
+        antiStagnationIntensity: 9,
+        playerOptions: {
+            1: { experimentalRouteProgress: false, antiStagnationThreshold: 4 },
+        },
+    };
+
+    configurePlayerSearch(context.state, options, 1);
+    configurePlayerSearch(context.state, options, 2);
+
+    expect(context.state.experimentalRouteProgress).toEqual({ 1: false, 2: true });
+    expect(context.state.antiStagnation).toEqual({
+        1: { enabled: true, threshold: 4, intensity: 9 },
+        2: { enabled: true, threshold: 2, intensity: 9 },
+    });
 });
 
 it("confirme uniquement une fin de tour qui ignore une attaque légale immédiatement gagnante", () => {
@@ -373,6 +482,52 @@ it("conserve la totalité de la distribution exacte des dés", () => {
 
     expect(outcomes.length).toBeGreaterThan(12);
     expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(1, 12);
+});
+
+it("retire les invocations des probabilités uniquement au plafond total", () => {
+    const context = createContext("minimax");
+    context.configuration = { ...context.configuration, maxMonstersPerPlayer: 1 };
+    addMonster(context, "used-slot", "ghost", 2, 6, 4);
+
+    const capped = getDiceOutcomes(context.state, context.configuration, 2);
+
+    expect(capped.every(({ reserve }) => reserve.invocation === 0)).toBe(true);
+    expect(capped.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(1, 12);
+
+    context.configuration = {
+        ...context.configuration,
+        removeInvocationDiceWhenNoMonsters: false,
+    };
+    const historical = getDiceOutcomes(context.state, context.configuration, 2);
+    expect(historical.some(({ reserve }) => reserve.invocation > 0)).toBe(true);
+});
+
+it("refuse les conversions vers invocation et leur valeur après épuisement du plafond", () => {
+    const context = createContext("heuristic");
+    context.configuration = { ...context.configuration, maxMonstersPerPlayer: 1 };
+    addMonster(context, "used-slot", "ghost", 1, 1, 4);
+    const dead = context.state.monsters.find(({ id }) => id === "used-slot");
+    if (!dead) throw new Error("Monstre de test introuvable.");
+    dead.currentHp = 0;
+    context.state.reserves[1] = { invocation: 0, attack: 4, movement: 2 };
+
+    const legal = generateLegalStrategicActions(context, 1);
+    expect(
+        legal.filter((action) => action.type === "convert").every(
+            (action) => action.choice.targetSymbol !== "invocation",
+        ),
+    ).toBe(true);
+    expect(
+        applyStrategicAction(context, context.state, {
+            type: "convert",
+            player: 1,
+            choice: { sourceSymbols: ["attack", "attack"], targetSymbol: "invocation" },
+        }),
+    ).toBeNull();
+
+    const withoutReserve = evaluateContextPotential(context, 1);
+    context.state.reserves[1].invocation = 10;
+    expect(evaluateContextPotential(context, 1)).toBe(withoutReserve);
 });
 
 it("complète un tour adverse exact lorsque le budget l’autorise", () => {

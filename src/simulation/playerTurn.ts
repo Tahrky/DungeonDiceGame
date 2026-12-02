@@ -7,9 +7,13 @@ import {
     scoreMonsterForProfile,
     type BotStrategyWeights,
 } from "../game/botStrategy";
-import { convertReservedSymbols, rollDieSymbol } from "../game/diceResources";
+import { convertReservedSymbols, rollPlayerDieSymbol } from "../game/diceResources";
 import type { GameConfiguration } from "../game/gameConfiguration";
-import { getInvokedMonsterCount, opposingPlayer } from "../game/matchRules";
+import {
+    getInvocationAvailability,
+    getInvokedMonsterCount,
+    opposingPlayer,
+} from "../game/matchRules";
 import { canUseActionThisTurn, getMovementActionsPerTurn } from "../game/monsterActions";
 import type { DiceSymbol, Monster, PlayerId } from "../types/GameTypes";
 import { finishPlayerTurn, getLegalAttackCosts } from "./combat";
@@ -42,11 +46,10 @@ function rollDice(
     { state, configuration, random }: PlayerTurnContext,
     player: PlayerId,
 ): DiceSymbol[] {
-    const excludeInvocation =
-        configuration.removeInvocationDiceWhenNoMonsters &&
-        getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer;
     const rolled = DICE.slice(0, configuration.diceCount).map((die) =>
-        rollDieSymbol(die, excludeInvocation, (count) => Math.floor(random() * count)),
+        rollPlayerDieSymbol(die, state.monsters, player, configuration, (count) =>
+            Math.floor(random() * count),
+        ),
     );
     state.diceRandomState = random.getState?.();
     for (const symbol of rolled) state.reserves[player][symbol]++;
@@ -265,6 +268,12 @@ export function executeBotAction(context: PlayerTurnContext, action: BotAction):
                     state.reserves[player],
                     choice.sourceSymbols,
                     choice.targetSymbol,
+                    getInvocationAvailability(
+                        state.monsters,
+                        player,
+                        configuration,
+                        context.deckMonsters[player],
+                    ).canInvoke,
                 )
             ) {
                 throw new Error("La conversion de symboles choisie par le bot a échoué.");

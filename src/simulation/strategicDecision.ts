@@ -9,7 +9,7 @@ import { decisionActionIdentity } from "./decisionActionIdentity";
 import {
     STRATEGIC_SYMBOLS,
     applyStrategicAction,
-    evaluateActionPotential,
+    evaluateContextPotential,
     getActionDiversityCategory,
     getDiceOutcomes,
     isImmediateWinningAction,
@@ -143,7 +143,7 @@ function searchTurnTransition(
     }
     budget.depth = Math.max(budget.depth, turnsRemaining);
     return probabilityTotal === 0
-        ? evaluateActionPotential(context.state, context.board, rootPlayer, context.performance)
+        ? evaluateContextPotential(context, rootPlayer, context.performance)
         : expected / probabilityTotal;
 }
 export function searchQuiescence(
@@ -166,7 +166,7 @@ export function searchQuiescence(
         budgetExhausted(budget)
     ) {
         budget.quiescenceLeavesExamined++;
-        return evaluateActionPotential(context.state, context.board, player, context.performance);
+        return evaluateContextPotential(context, player, context.performance);
     }
     budget.quiescenceLeavesExamined++;
     const quick = preselectCandidates(
@@ -179,17 +179,17 @@ export function searchQuiescence(
         context.performance.quiescenceCalls = (context.performance.quiescenceCalls ?? 0) + 1;
     }
     if (criticality.level !== "high" && criticality.level !== "critical") {
-        return evaluateActionPotential(context.state, context.board, player, context.performance);
+        return evaluateContextPotential(context, player, context.performance);
     }
     const maximizing = context.state.currentPlayer === player;
     const tactical = quick.filter(isTacticalCandidate);
     if (tactical.length === 0) {
-        return evaluateActionPotential(context.state, context.board, player, context.performance);
+        return evaluateContextPotential(context, player, context.performance);
     }
     budget.quiescenceLeavesEligible++;
     budget.quiescenceSearchesTriggered++;
     const interruptedBefore = budget.quiescenceSearchesInterrupted;
-    let value = evaluateActionPotential(context.state, context.board, player, context.performance);
+    let value = evaluateContextPotential(context, player, context.performance);
     if (maximizing) alpha = Math.max(alpha, value);
     else beta = Math.min(beta, value);
     const candidates = scorePreselectedCandidates(context, tactical, Math.min(3, tactical.length));
@@ -227,7 +227,7 @@ export function searchQuiescence(
         budget.quiescenceSearchesCompleted++;
     }
     return value === Number.NEGATIVE_INFINITY || value === Number.POSITIVE_INFINITY
-        ? evaluateActionPotential(context.state, context.board, player, context.performance)
+        ? evaluateContextPotential(context, player, context.performance)
         : value;
 }
 
@@ -249,7 +249,7 @@ function searchTurn(
         return searchQuiescence(context, player, budget.quiescenceMaxDepth, alpha, beta, budget);
     }
     if (budgetExhausted(budget))
-        return evaluateActionPotential(context.state, context.board, player, context.performance);
+        return evaluateContextPotential(context, player, context.performance);
     budget.depth = Math.max(budget.depth, turnsRemaining);
     const hashingStartedAt = globalThis.performance.now();
     const cacheKey = createSearchCacheKey(
@@ -529,6 +529,76 @@ function memoryPrincipalVariation(budget: SearchBudget, nodeKey: string): string
         : undefined;
 }
 
+function chooseAntiStagnationAction(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+    candidates: readonly ScoredAction[],
+    criticality?: StrategicCriticality,
+): ScoredAction | undefined {
+    const options = context.state.antiStagnation?.[player];
+    const stats = context.state.statistics[player];
+    if (
+        !options?.enabled ||
+        stats.turnsSinceLastAttack < options.threshold ||
+        candidates.length === 0
+    ) {
+        return undefined;
+    }
+
+    stats.antiStagnationTriggers++;
+    const baseline = evaluateContextPotential(context, player);
+    const safeCandidates = candidates.filter(({ score }) => score >= baseline - options.intensity);
+    const selectBest = (actions: readonly ScoredAction[]) =>
+        [...actions].sort((first, second) => second.score - first.score)[0];
+
+    if (criticality?.level === "critical") {
+        const defense = selectBest(
+            candidates.filter(
+                ({ action }) => getActionDiversityCategory(action, context, player) === "defense",
+            ),
+        );
+        if (defense) return defense;
+    }
+
+    const favorableAttack = selectBest(
+        safeCandidates.filter(
+            ({ action }) => action.type === "attack" && action.choice.score > 0,
+        ),
+    );
+    if (favorableAttack) return favorableAttack;
+
+    const advances = candidates.filter(
+        ({ action, score }) =>
+            action.type === "move" &&
+            action.movement.routeProgress > 0 &&
+            score >= baseline - options.intensity,
+    );
+    const bestAdvance = [...advances].sort(
+        (first, second) => {
+            const firstProgress =
+                first.action.type === "move" ? first.action.movement.routeProgress : 0;
+            const secondProgress =
+                second.action.type === "move" ? second.action.movement.routeProgress : 0;
+            return secondProgress - firstProgress || second.score - first.score;
+        },
+    )[0];
+    if (bestAdvance) {
+        stats.progressionActionsSelected++;
+        return bestAdvance;
+    }
+
+    if (
+        candidates.some(
+            ({ action }) => action.type === "move" && action.movement.routeProgress > 0,
+        )
+    ) {
+        stats.progressionActionsRejected++;
+    } else {
+        stats.turnsWithoutProgressAvailable++;
+    }
+    return undefined;
+}
+
 export function chooseStrategicAction(
     context: StrategicDecisionContext,
     player: PlayerId,
@@ -766,8 +836,13 @@ export function chooseStrategicAction(
                   isImmediateWinningAction(decisionContext, player, action),
               )
             : undefined;
+    const antiStagnationAction = immediateWin
+        ? undefined
+        : chooseAntiStagnationAction(context, player, candidates, criticality);
     if (immediateWin) {
         selected = immediateWin;
+    } else if (antiStagnationAction) {
+        selected = antiStagnationAction;
     } else if (engine !== "mcts" && choosesRandomActions(profile)) {
         selected =
             candidates[
@@ -961,7 +1036,7 @@ export function chooseStrategicAction(
     counters.contextCalculationTimeSavedMs =
         contextCacheAfter.calculationTimeSavedMs - contextCacheBefore.calculationTimeSavedMs;
     if (engine === "heuristic") {
-        const baseline = evaluateActionPotential(context.state, context.board, player, counters);
+        const baseline = evaluateContextPotential(context, player, counters);
         if (selected === null || selected.score < baseline + 0.001) selected = null;
     } else if (selected) {
         const heuristic = candidates[0];

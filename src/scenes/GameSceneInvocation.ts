@@ -1,7 +1,7 @@
 import { GameSceneState } from "./GameSceneState";
 import { DICE } from "../data/dice";
 import { PLACEMENT_PATTERNS } from "../data/placementPatterns";
-import { rollDieSymbol, storeRemainingDice, storeRolledDie } from "../game/diceResources";
+import { rollPlayerDieSymbol, storeRemainingDice, storeRolledDie } from "../game/diceResources";
 import {
     canPlaceCells,
     createInitialDeploymentProtection,
@@ -38,13 +38,15 @@ export abstract class GameSceneInvocation extends GameSceneState {
             return;
         }
 
-        const excludeInvocation =
-            this.gameConfiguration.removeInvocationDiceWhenNoMonsters &&
-            this.hasReachedMonsterLimit();
         this.rolledDice = DICE.slice(0, this.gameConfiguration.diceCount).map((die) => {
             return {
                 definitionId: die.id,
-                symbol: rollDieSymbol(die, excludeInvocation, (count) =>
+                symbol: rollPlayerDieSymbol(
+                    die,
+                    this.placedMonsters,
+                    this.currentPlayer,
+                    this.gameConfiguration,
+                    (count) =>
                     Math.floor(this.randomStreams.dice() * count),
                 ),
                 status: "available",

@@ -98,6 +98,9 @@ export interface MatchState {
     monsters: PlacedMonster[];
     obstacles?: readonly BoardObstacle[];
     movementStagnation: Record<string, number>;
+    attacksThisTurn?: Record<PlayerId, boolean>;
+    experimentalRouteProgress?: Partial<Record<PlayerId, boolean>>;
+    antiStagnation?: Partial<Record<PlayerId, AntiStagnationOptions>>;
     placementProtectionCache?: {
         key: string;
         preservesFirstDeployment: (cells: readonly Position[]) => boolean;
@@ -107,6 +110,12 @@ export interface MatchState {
     nextMonsterId: number;
     monstersKilledForVictory: number;
     actionRandom?: Record<PlayerId, (() => number) & { getState?: () => number }>;
+}
+
+export interface AntiStagnationOptions {
+    enabled: boolean;
+    threshold: 2 | 3 | 4;
+    intensity: number;
 }
 
 export function createStats(): PlayerSimulationStats {
@@ -124,6 +133,11 @@ export function createStats(): PlayerSimulationStats {
         conversionLosses: 0,
         turnsWithoutSummon: 0,
         turnsWithoutAttack: 0,
+        turnsSinceLastAttack: 0,
+        antiStagnationTriggers: 0,
+        progressionActionsSelected: 0,
+        progressionActionsRejected: 0,
+        turnsWithoutProgressAvailable: 0,
         turnsWithoutMovement: 0,
         turnsWithoutUsefulAction: 0,
         noLegalPlacementTurns: 0,
@@ -253,6 +267,18 @@ export function cloneMatchState(state: MatchState, forSearch = false): MatchStat
         monsters: state.monsters.map(cloneMonster),
         obstacles: state.obstacles ? [...state.obstacles] : undefined,
         movementStagnation: { ...state.movementStagnation },
+        attacksThisTurn: state.attacksThisTurn ? { ...state.attacksThisTurn } : undefined,
+        experimentalRouteProgress: state.experimentalRouteProgress
+            ? { ...state.experimentalRouteProgress }
+            : undefined,
+        antiStagnation: state.antiStagnation
+            ? Object.fromEntries(
+                  Object.entries(state.antiStagnation).map(([player, options]) => [
+                      player,
+                      options ? { ...options } : options,
+                  ]),
+              )
+            : undefined,
         placementProtectionCache: state.placementProtectionCache
             ? { ...state.placementProtectionCache }
             : undefined,

@@ -46,11 +46,13 @@ export function createObjectivePlanner(
             : [];
     const sourceKey = positionKey(options.source);
     const chase = tactic === "hunt" || tactic === "defense";
+    const objectiveDistances = new Map<string, { distances: Map<string, number>; current: number }>();
 
-    function toward(objective: Position): ObjectiveMovement | null {
+    function getObjectiveDistances(objective: Position) {
         if (!paths.size) return null;
-        // Bases and enemy-occupied squares are not legal destinations. Aim for the closest
-        // reachable landing(s), not every friendly tile (which makes dead ends look like goals).
+        const objectiveKey = positionKey(objective);
+        const cached = objectiveDistances.get(objectiveKey);
+        if (cached) return cached;
         let bestDistance = Infinity;
         let bestEnemyDistance = Infinity;
         const goals: Position[] = [];
@@ -68,6 +70,21 @@ export function createObjectivePlanner(
         const distances = getMovementDistanceMap(goals, traversal);
         const current = distances.get(sourceKey);
         if (current === undefined) return null;
+        const analysis = { distances, current };
+        objectiveDistances.set(objectiveKey, analysis);
+        return analysis;
+    }
+
+    function progressAt(objective: Position, destination: Position): number {
+        const analysis = getObjectiveDistances(objective);
+        const distance = analysis?.distances.get(positionKey(destination));
+        return distance === undefined ? 0 : analysis.current - distance;
+    }
+
+    function toward(objective: Position): ObjectiveMovement | null {
+        const analysis = getObjectiveDistances(objective);
+        if (!analysis) return null;
+        const { distances, current } = analysis;
         let best: ObjectiveMovement | null = null;
         let bestScore = -Infinity;
         const currentEnemy = nearest(options.source, enemyPositions);
@@ -94,7 +111,7 @@ export function createObjectivePlanner(
         }
         return best;
     }
-    return { paths, toward };
+    return { paths, toward, progressAt };
 }
 
 export function findObjectiveMovement(

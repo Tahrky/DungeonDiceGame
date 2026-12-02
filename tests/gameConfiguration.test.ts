@@ -136,11 +136,11 @@ describe("configuration des règles de partie", () => {
         );
         expect(
             parseGameConfiguration(legacyConfiguration)?.removeInvocationDiceWhenNoMonsters,
-        ).toBe(false);
+        ).toBe(true);
     });
 
     it("migre la configuration v6 et conserve l’option de retrait des invocations", () => {
-        expect(getDefaultGameConfiguration().removeInvocationDiceWhenNoMonsters).toBe(false);
+        expect(getDefaultGameConfiguration().removeInvocationDiceWhenNoMonsters).toBe(true);
         const legacyConfiguration: Record<string, unknown> = JSON.parse(
             serializeGameConfiguration(getDefaultGameConfiguration()),
         );
@@ -149,7 +149,7 @@ describe("configuration des règles de partie", () => {
 
         expect(
             parseGameConfiguration(legacyConfiguration)?.removeInvocationDiceWhenNoMonsters,
-        ).toBe(false);
+        ).toBe(true);
         expect(
             parseGameConfiguration({
                 ...legacyConfiguration,

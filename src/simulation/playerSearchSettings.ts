@@ -88,4 +88,24 @@ export function configurePlayerSearch(
         playerOptions?.progressiveWideningInitialWidth ??
         options.progressiveWideningInitialWidth ??
         2;
+    state.experimentalRouteProgress = {
+        ...state.experimentalRouteProgress,
+        [player]:
+            playerOptions?.experimentalRouteProgress ?? options.experimentalRouteProgress ?? false,
+    };
+    state.antiStagnation = {
+        ...state.antiStagnation,
+        [player]: {
+            enabled:
+                playerOptions?.antiStagnationEnabled ?? options.antiStagnationEnabled ?? false,
+            threshold:
+                playerOptions?.antiStagnationThreshold ??
+                options.antiStagnationThreshold ??
+                3,
+            intensity:
+                playerOptions?.antiStagnationIntensity ??
+                options.antiStagnationIntensity ??
+                4,
+        },
+    };
 }

@@ -192,6 +192,12 @@ export function createDecisionSnapshot(
             ...(state.progressiveWideningInitialWidth === undefined
                 ? {}
                 : { progressiveWideningInitialWidth: state.progressiveWideningInitialWidth }),
+            ...(state.experimentalRouteProgress === undefined
+                ? {}
+                : { experimentalRouteProgress: { ...state.experimentalRouteProgress } }),
+            ...(state.antiStagnation === undefined
+                ? {}
+                : { antiStagnation: structuredClone(state.antiStagnation) }),
         },
     };
 }
@@ -285,6 +291,7 @@ export function recordDecision(
                           friendlyDamage: 0,
                       },
             actionType: action.type,
+            ...(action.type === "move" ? { routeProgress: action.movement.routeProgress } : {}),
             category: getActionDiversityCategory(action, context, state.currentPlayer),
             score,
             ...(mctsVisits === undefined ? {} : { mctsVisits }),

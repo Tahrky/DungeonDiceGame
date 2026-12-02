@@ -1,4 +1,15 @@
-import type { DiceReserve, DiceSymbol, DieDefinition, RolledDie } from "../types/GameTypes";
+import type {
+    DiceReserve,
+    DiceSymbol,
+    DieDefinition,
+    PlacedMonster,
+    PlayerId,
+    RolledDie,
+} from "../types/GameTypes";
+import {
+    shouldRemoveInvocationDice,
+    type InvocationRules,
+} from "./matchRules";
 
 export const SYMBOL_CONVERSION_RULES = Object.freeze({
     sourceSymbolsRequired: 2,
@@ -14,6 +25,15 @@ export function getRollableDieFaces(
     return excludeInvocation ? die.faces.filter((symbol) => symbol !== "invocation") : die.faces;
 }
 
+export function getPlayerRollableDieFaces(
+    die: DieDefinition,
+    monsters: readonly PlacedMonster[],
+    player: PlayerId,
+    rules: Pick<InvocationRules, "maxMonstersPerPlayer" | "removeInvocationDiceWhenNoMonsters">,
+): readonly DiceSymbol[] {
+    return getRollableDieFaces(die, shouldRemoveInvocationDice(monsters, player, rules));
+}
+
 export function rollDieSymbol(
     die: DieDefinition,
     excludeInvocation: boolean,
@@ -26,6 +46,16 @@ export function rollDieSymbol(
         throw new RangeError("L'indice de la face du dé est invalide.");
     }
     return faces[index]!;
+}
+
+export function rollPlayerDieSymbol(
+    die: DieDefinition,
+    monsters: readonly PlacedMonster[],
+    player: PlayerId,
+    rules: Pick<InvocationRules, "maxMonstersPerPlayer" | "removeInvocationDiceWhenNoMonsters">,
+    chooseIndex: (faceCount: number) => number,
+): DiceSymbol {
+    return rollDieSymbol(die, shouldRemoveInvocationDice(monsters, player, rules), chooseIndex);
 }
 
 export function createEmptyDiceReserve(): DiceReserve {
@@ -101,6 +131,7 @@ export function convertReservedSymbols(
     reserve: DiceReserve,
     selectedSymbols: readonly DiceSymbol[],
     targetSymbol: DiceSymbol,
+    canConvertToInvocation = true,
 ): boolean {
     if (selectedSymbols.length !== SYMBOL_CONVERSION_RULES.sourceSymbolsRequired) return false;
     const [firstSymbol, secondSymbol] = selectedSymbols;
@@ -111,6 +142,7 @@ export function convertReservedSymbols(
     ) {
         return false;
     }
+    if (targetSymbol === "invocation" && !canConvertToInvocation) return false;
     if (firstSymbol === secondSymbol) {
         if (reserve[firstSymbol] < 2) return false;
     } else if (reserve[firstSymbol] < 1 || reserve[secondSymbol] < 1) {

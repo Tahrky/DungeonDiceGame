@@ -27,8 +27,11 @@ describe("simulation de matchs", () => {
         for (const invalid of [
             { playerOptions: { 3: { movementAttackCombos: true } } },
             { playerOptions: { 1: { summonPlacementPairs: "true" } } },
+            { playerOptions: { 1: { antiStagnationThreshold: 5 } } },
+            { playerOptions: { 1: { antiStagnationIntensity: -1 } } },
             { playerOptions: { 1: null } },
             { measureTurnDurations: "true" },
+            { antiStagnationThreshold: 5 },
         ]) {
             expect(() =>
                 runSimulations({ ...options, ...JSON.parse(JSON.stringify(invalid)) }),

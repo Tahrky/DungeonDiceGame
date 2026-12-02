@@ -1,6 +1,6 @@
 import { DICE } from "../../data/dice";
 import { getRollableDieFaces } from "../../game/diceResources";
-import { getInvokedMonsterCount } from "../../game/matchRules";
+import { shouldRemoveInvocationDice } from "../../game/matchRules";
 import type { PlayerId } from "../../types/GameTypes";
 import type { MatchState } from "../matchState";
 
@@ -43,8 +43,10 @@ export function getExpectedAttackDiceOutcomes(
 ): readonly AttackDiceOutcome[] {
     const configuration = state.nextTurnDice;
     if (!configuration) return SINGLE_ATTACK_DIE;
-    const excludeInvocation =
-        configuration.removeInvocationDiceWhenNoMonsters &&
-        getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer;
+    const excludeInvocation = shouldRemoveInvocationDice(
+        state.monsters,
+        player,
+        configuration,
+    );
     return getAttackDiceCountDistribution(configuration.count, excludeInvocation);
 }

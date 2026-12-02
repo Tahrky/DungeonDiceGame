@@ -53,6 +53,22 @@ export function createComputerBotContext(input: ComputerBotStateInput): PlayerTu
         currentPlayer: 2,
         startingPlayer: 1,
         ...createBotDecisionSettings(input.configuration, input.options),
+        experimentalRouteProgress: {
+            1: input.options.experimentalRouteProgress ?? false,
+            2: input.options.experimentalRouteProgress ?? false,
+        },
+        antiStagnation: {
+            1: {
+                enabled: input.options.antiStagnationEnabled ?? false,
+                threshold: input.options.antiStagnationThreshold ?? 3,
+                intensity: input.options.antiStagnationIntensity ?? 4,
+            },
+            2: {
+                enabled: input.options.antiStagnationEnabled ?? false,
+                threshold: input.options.antiStagnationThreshold ?? 3,
+                intensity: input.options.antiStagnationIntensity ?? 4,
+            },
+        },
         engines: {
             1: input.options.engine1 ?? "heuristic",
             2: input.options.engine2 ?? "heuristic",

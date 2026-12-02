@@ -55,6 +55,10 @@ export function beginTurn(
 }
 
 export function finishPlayerTurn(state: MatchState, player: PlayerId): void {
+    const stats = state.statistics[player];
+    if (state.attacksThisTurn?.[player]) stats.turnsSinceLastAttack = 0;
+    else stats.turnsSinceLastAttack++;
+    if (state.attacksThisTurn) state.attacksThisTurn[player] = false;
     for (const monster of state.monsters) {
         if (monster.owner === player) {
             clearMonsterTurnBuff(monster);

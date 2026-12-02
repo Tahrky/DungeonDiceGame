@@ -75,6 +75,10 @@ export interface PlayerSimulationOptions {
     progressiveWideningK?: number;
     progressiveWideningAlpha?: number;
     progressiveWideningInitialWidth?: number;
+    experimentalRouteProgress?: boolean;
+    antiStagnationEnabled?: boolean;
+    antiStagnationThreshold?: 2 | 3 | 4;
+    antiStagnationIntensity?: number;
 }
 
 export interface SimulationOptions extends BotDecisionOptions {
@@ -204,6 +208,11 @@ export interface PlayerSimulationStats {
     conversionLosses: number;
     turnsWithoutSummon: number;
     turnsWithoutAttack: number;
+    turnsSinceLastAttack: number;
+    antiStagnationTriggers: number;
+    progressionActionsSelected: number;
+    progressionActionsRejected: number;
+    turnsWithoutProgressAvailable: number;
     turnsWithoutMovement: number;
     turnsWithoutUsefulAction: number;
     noLegalPlacementTurns: number;
@@ -400,6 +409,7 @@ export interface TacticalDecisionTrace {
         score: number;
         mctsVisits?: number;
         mctsPrior?: number;
+        routeProgress?: number;
         searchScore?: number;
         searchRank?: number;
         rootSearchStatus?: RootSearchStatus;
@@ -555,6 +565,8 @@ export interface DecisionTraceSnapshot {
         progressiveWideningK?: number;
         progressiveWideningAlpha?: number;
         progressiveWideningInitialWidth?: number;
+        experimentalRouteProgress?: Partial<Record<PlayerId, boolean>>;
+        antiStagnation?: MatchState["antiStagnation"];
     };
 }
 

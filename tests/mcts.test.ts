@@ -1,20 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { createCustomBoard } from "../src/game/boards";
-import { DEFAULT_BOT_STRATEGY_WEIGHTS } from "../src/game/botStrategy";
+import { createCustomBoard, getStartingPositions } from "../src/game/boards";
+import { DEFAULT_BOT_STRATEGY_WEIGHTS, chooseBotObjective } from "../src/game/botStrategy";
+import { createTerritoryExpansionScorer } from "../src/game/botPlacement";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
+import { createPlacedMonster } from "../src/game/monsterActions";
 import { createMatchRandomStreams } from "../src/game/random";
 import { parseBotDecisionOptions } from "../src/game/botConfiguration";
+import { createObjectivePlanner } from "../src/game/botMovement";
 import {
+    applyStrategicAction,
     generateLegalStrategicActions,
     orderedCandidates,
 } from "../src/simulation/strategicActions";
 import { decisionActionIdentity } from "../src/simulation/decisionActionIdentity";
 import { createInitialState } from "../src/simulation/simulator";
+import { getPlayerMonsters } from "../src/simulation/matchState";
+import { createMovementOptions } from "../src/simulation/movementOptions";
 import type { StrategicBotAction } from "../src/simulation/strategicTypes";
 import {
     calculateProgressiveWideningLimit,
     calculatePuctScore,
     calculateUctScore,
+    createMctsProgressionScoreAdjustment,
     normalizeMctsEvaluation,
     runMctsSearch,
     selectPuctChild,
@@ -235,6 +242,164 @@ describe("recherche MCTS", () => {
         expect(rankedPrior).toBeGreaterThan(unranked?.prior ?? 0);
     });
 
+    it("scores summon growth and future legal mobility once", () => {
+        const { context } = createSearchContext();
+        const actions = generateLegalStrategicActions(context, 1);
+        const summon = actions.find(
+            (action): action is Extract<StrategicBotAction, { type: "summon" }> =>
+                action.type === "summon",
+        );
+        if (!summon) throw new Error("Invocation légale attendue.");
+        const next = applyStrategicAction(context, context.state, summon);
+        if (!next) throw new Error("L’invocation générée doit être applicable.");
+
+        const adjustment = createMctsProgressionScoreAdjustment(context, 1);
+        const starts = getStartingPositions(context.board);
+        const enemies = getPlayerMonsters(context.state, 2).map(({ position }) => position);
+        const objective = chooseBotObjective(
+            context.state.tactics[1],
+            starts[1],
+            starts[2],
+            enemies,
+            starts[1],
+        );
+        const territoryOnly =
+            createTerritoryExpansionScorer(
+                1,
+                getPlayerMonsters(context.state, 1).flatMap(({ cells }) => cells),
+                starts[1],
+                objective,
+            )(summon.placement.cells) *
+            0.05 *
+            (context.state.strategyWeights?.[1] ?? DEFAULT_BOT_STRATEGY_WEIGHTS).territoryExpansion;
+        expect(adjustment(context.state, next, 1, summon)).toBeGreaterThan(territoryOnly);
+
+        const afterAdjustment = createMctsProgressionScoreAdjustment(
+            { ...context, state: next },
+            1,
+        );
+        expect(afterAdjustment(next, next, 1, summon)).toBe(0);
+    });
+
+    it("uses legal objective routes to boost only the preferred MCTS movement", () => {
+        const { context } = createSearchContext();
+        const starts = getStartingPositions(context.board);
+        const ghost = context.configuration.monsters.find(({ id }) => id === "ghost")!;
+        const source = { x: starts[1].x + 1, y: starts[1].y };
+        const cells = [source, { x: source.x + 1, y: source.y }, { x: source.x + 2, y: source.y }];
+        const monster = createPlacedMonster("mover", ghost, 1, source, cells, 1);
+        context.state.monsters = [monster];
+        context.state.reserves[1] = { invocation: 0, attack: 0, movement: 3 };
+        context.deckMonsters[1] = [];
+        const enemyBase = starts[2];
+        const planner = createObjectivePlanner(
+            createMovementOptions(context.state, context.board, monster),
+            [],
+            context.state.tactics[1],
+            new Map(),
+            DEFAULT_BOT_STRATEGY_WEIGHTS,
+        );
+        const preferred = planner.toward(enemyBase);
+        if (!preferred) throw new Error("Déplacement légal vers l’objectif attendu.");
+        const preferredProgress = planner.progressAt(enemyBase, preferred.position);
+        expect(preferredProgress).toBeGreaterThan(0);
+
+        const adjustment = createMctsProgressionScoreAdjustment(context, 1);
+        const preferredAction: Extract<StrategicBotAction, { type: "move" }> = {
+            type: "move",
+            monsterId: monster.id,
+            movement: { ...preferred, routeProgress: preferredProgress },
+            cost: 0,
+            description: "",
+        };
+        const otherAction: Extract<StrategicBotAction, { type: "move" }> = {
+            ...preferredAction,
+            movement: {
+                position: { x: source.x + 1, y: source.y },
+                path: [source, { x: source.x + 1, y: source.y }],
+                routeProgress: 0,
+            },
+        };
+
+        expect(adjustment(context.state, context.state, 1, preferredAction)).toBeGreaterThan(0);
+        expect(adjustment(context.state, context.state, 1, otherAction)).toBe(0);
+
+        const baseRanked = orderedCandidates(context, 1, 16, undefined, true);
+        const progressionRanked = orderedCandidates(context, 1, 16, undefined, true, adjustment);
+        const basePreferred = baseRanked.find(
+            ({ action }) =>
+                action.type === "move" &&
+                action.monsterId === monster.id &&
+                action.movement.position.x === preferred.position.x &&
+                action.movement.position.y === preferred.position.y,
+        );
+        const progressionPreferred = progressionRanked.find(
+            ({ action }) =>
+                action.type === "move" &&
+                action.monsterId === monster.id &&
+                action.movement.position.x === preferred.position.x &&
+                action.movement.position.y === preferred.position.y,
+        );
+        expect(progressionPreferred?.score).toBeGreaterThan(basePreferred?.score ?? Infinity);
+
+        context.state.tactics[1] = "defense";
+        const threat = createPlacedMonster(
+            "threat",
+            ghost,
+            2,
+            { x: starts[1].x + 1, y: starts[1].y - 1 },
+            [{ x: starts[1].x + 1, y: starts[1].y - 1 }],
+            1,
+        );
+        const defensiveCells = [
+            { x: starts[1].x + 1, y: starts[1].y },
+            { x: starts[1].x + 2, y: starts[1].y },
+            { x: starts[1].x + 3, y: starts[1].y },
+        ];
+        const defender = createPlacedMonster(
+            "defender",
+            ghost,
+            1,
+            defensiveCells[2]!,
+            defensiveCells,
+            1,
+        );
+        context.state.monsters = [defender, threat];
+        const defensivePlanner = createObjectivePlanner(
+            createMovementOptions(context.state, context.board, defender),
+            [threat.position],
+            "defense",
+            new Map(),
+            DEFAULT_BOT_STRATEGY_WEIGHTS,
+        );
+        const defensiveMovement = defensivePlanner.toward(starts[1]);
+        if (!defensiveMovement) throw new Error("Interception défensive légale attendue.");
+        const defensiveProgress = defensivePlanner.progressAt(
+            starts[1],
+            defensiveMovement.position,
+        );
+        expect(defensiveProgress).toBeGreaterThan(0);
+        const defensiveAdjustment = createMctsProgressionScoreAdjustment(context, 1);
+        const defensiveAction: Extract<StrategicBotAction, { type: "move" }> = {
+            ...preferredAction,
+            monsterId: defender.id,
+            movement: { ...defensiveMovement, routeProgress: defensiveProgress },
+        };
+        expect(
+            defensiveAdjustment(context.state, context.state, 1, defensiveAction),
+        ).toBeGreaterThan(0);
+        expect(
+            defensiveAdjustment(context.state, context.state, 1, {
+                ...defensiveAction,
+                movement: {
+                    position: defensiveCells[1]!,
+                    path: [defensiveCells[2]!, defensiveCells[1]!],
+                    routeProgress: 0,
+                },
+            }),
+        ).toBe(0);
+    });
+
     it("returns a legal fallback when search cannot expand and diagnoses player mismatch", () => {
         const { context } = createSearchContext();
         const legalActions = generateLegalStrategicActions(context, 1);
@@ -330,6 +495,21 @@ describe("recherche MCTS", () => {
         ).toBe("mcts");
         expect(parseBotDecisionOptions({ mctsRolloutTemperature: 0 })).toBeNull();
         expect(parseBotDecisionOptions({ progressiveWideningAlpha: 1.1 })).toBeNull();
+        expect(
+            parseBotDecisionOptions({
+                experimentalRouteProgress: true,
+                antiStagnationEnabled: true,
+                antiStagnationThreshold: 4,
+                antiStagnationIntensity: 12,
+            }),
+        ).toMatchObject({
+            experimentalRouteProgress: true,
+            antiStagnationEnabled: true,
+            antiStagnationThreshold: 4,
+            antiStagnationIntensity: 12,
+        });
+        expect(parseBotDecisionOptions({ antiStagnationThreshold: 5 })).toBeNull();
+        expect(parseBotDecisionOptions({ antiStagnationIntensity: -1 })).toBeNull();
 
         const { context } = createSearchContext();
         const fallbackAction = generateLegalStrategicActions(context, 1)[0]!;

@@ -71,6 +71,10 @@ const SIMULATION_OPTIONS = new Set([
     "--mcts-pw-alpha",
     "--mcts-pw-width",
     "--no-mcts-progressive-widening",
+    "--experimental-route-progress",
+    "--anti-stagnation",
+    "--anti-stagnation-threshold",
+    "--anti-stagnation-intensity",
     "--search-mode",
     "--cross-profile",
     "--train-bots",
@@ -316,6 +320,18 @@ export function parseSimulationArguments(
     const progressiveWideningInitialWidth = args.includes("--mcts-pw-width")
         ? readIntegerOption(args, "--mcts-pw-width", 2, 1, 10_000)
         : undefined;
+    const antiStagnationThreshold = args.includes("--anti-stagnation-threshold")
+        ? readIntegerOption(args, "--anti-stagnation-threshold", 3, 2, 4)
+        : undefined;
+    const antiStagnationIntensity = args.includes("--anti-stagnation-intensity")
+        ? Number(readOption(args, "--anti-stagnation-intensity", "4"))
+        : undefined;
+    if (
+        antiStagnationIntensity !== undefined &&
+        (!Number.isFinite(antiStagnationIntensity) || antiStagnationIntensity < 0)
+    ) {
+        throw new Error("--anti-stagnation-intensity doit être positif ou nul.");
+    }
     const maxAdaptiveNodeBudget = args.includes("--max-adaptive-nodes")
         ? readIntegerOption(args, "--max-adaptive-nodes", 500, 1, 100000)
         : undefined;
@@ -459,6 +475,14 @@ export function parseSimulationArguments(
         ...(args.includes("--no-mcts-progressive-widening")
             ? { progressiveWideningEnabled: false }
             : {}),
+        ...(args.includes("--experimental-route-progress")
+            ? { experimentalRouteProgress: true }
+            : {}),
+        ...(args.includes("--anti-stagnation") ? { antiStagnationEnabled: true } : {}),
+        ...(antiStagnationThreshold === undefined
+            ? {}
+            : { antiStagnationThreshold: antiStagnationThreshold as 2 | 3 | 4 }),
+        ...(antiStagnationIntensity === undefined ? {} : { antiStagnationIntensity }),
         ...(args.includes("--fixed-search") ? { adaptiveSearchEnabled: false } : {}),
         ...(maxAdaptiveNodeBudget === undefined ? {} : { maxAdaptiveNodeBudget }),
         ...(reservedCriticalNodes === undefined ? {} : { reservedCriticalNodes }),

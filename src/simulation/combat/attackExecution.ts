@@ -85,6 +85,8 @@ export function recordResolvedAttack(
 ): void {
     const player = state.currentPlayer;
     state.statistics[player].attacks++;
+    state.statistics[player].turnsSinceLastAttack = 0;
+    if (state.attacksThisTurn) state.attacksThisTurn[player] = true;
 
     const outcome = createOutcome();
     if (resolution.support) {

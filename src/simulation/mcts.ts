@@ -1,19 +1,26 @@
+import { getStartingPositions } from "../game/boards";
+import { createTerritoryExpansionScorer } from "../game/botPlacement";
+import { DEFAULT_BOT_STRATEGY_WEIGHTS, chooseBotObjective } from "../game/botStrategy";
+import { getGridDistance } from "../game/geometry";
 import { opposingPlayer } from "../game/matchRules";
+import { getMovementPathMap } from "../game/monsterActions";
+import { createMovementOptions } from "./movementOptions";
 import { createSeededRandom, pickIndex } from "../game/random";
 import type { PlayerId } from "../types/GameTypes";
 import { decisionActionIdentity } from "./decisionActionIdentity";
 import { beginTurn, finishPlayerTurn } from "./combat/turnFlow";
 import { createSearchCacheKey } from "./combat/searchState";
-import { cloneMatchState } from "./matchState";
+import { cloneMatchState, getPlayerMonsters } from "./matchState";
 import type { MctsDiagnostics, MctsNoActionReason } from "./types";
 import {
     applyStrategicAction,
-    evaluateActionPotential,
+    evaluateContextPotential,
     generateLegalStrategicActions,
     getActionDiversityCategory,
     getDiceOutcomes,
     isImmediateWinningAction,
     orderedCandidates,
+    type StrategicActionScoreAdjustment,
 } from "./strategicActions";
 import type { StrategicBotAction, StrategicDecisionContext } from "./strategicTypes";
 
@@ -372,6 +379,81 @@ export function normalizeMctsEvaluation(value: number, scale = 500): number {
     return 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, value / scale))));
 }
 
+const MCTS_TERRITORY_EXPANSION_SCALE = 0.05;
+const MCTS_FUTURE_LANDING_WEIGHT = 0.75;
+const MCTS_MAX_FORWARD_LANDINGS = 4;
+const MCTS_MOVEMENT_ROUTE_WEIGHT = 4;
+
+export function createMctsProgressionScoreAdjustment(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): StrategicActionScoreAdjustment {
+    const starts = getStartingPositions(context.board);
+    const opponent = opposingPlayer(player);
+    const enemies = getPlayerMonsters(context.state, opponent);
+    const enemyPositions = enemies.map(({ position }) => position);
+    const tactic = context.state.tactics[player];
+    const weights = context.state.strategyWeights?.[player] ?? DEFAULT_BOT_STRATEGY_WEIGHTS;
+    const expansionObjective = chooseBotObjective(
+        tactic,
+        starts[player],
+        starts[opponent],
+        enemyPositions,
+        starts[player],
+    );
+    const ownedCells = getPlayerMonsters(context.state, player).flatMap(({ cells }) => cells);
+    const scoreExpansion = createTerritoryExpansionScorer(
+        player,
+        ownedCells,
+        starts[player],
+        expansionObjective,
+    );
+    return (source, next, _, action) => {
+        if (action.type === "summon") {
+            const territoryGain =
+                scoreExpansion(action.placement.cells) *
+                MCTS_TERRITORY_EXPANSION_SCALE *
+                weights.territoryExpansion;
+            const summoned = next.monsters.find(
+                (monster) =>
+                    monster.owner === player &&
+                    !source.monsters.some(({ id }) => id === monster.id),
+            );
+            if (!summoned) return territoryGain;
+
+            const objective = chooseBotObjective(
+                tactic,
+                summoned.position,
+                starts[opponent],
+                enemyPositions,
+                starts[player],
+            );
+            const movementOptions = createMovementOptions(next, context.board, summoned);
+            const paths = getMovementPathMap({
+                ...movementOptions,
+                range: Math.min(1, movementOptions.range ?? 1),
+            });
+            const currentDistance = getGridDistance(summoned.position, objective);
+            let forwardLandings = 0;
+            for (const path of paths.values()) {
+                const landing = path[path.length - 1];
+                if (landing && getGridDistance(landing, objective) < currentDistance) {
+                    forwardLandings++;
+                }
+            }
+            return (
+                territoryGain +
+                Math.min(forwardLandings, MCTS_MAX_FORWARD_LANDINGS) *
+                    MCTS_FUTURE_LANDING_WEIGHT *
+                    weights.movementRoute
+            );
+        }
+
+        if (action.type !== "move") return 0;
+        return action.movement.routeProgress * MCTS_MOVEMENT_ROUTE_WEIGHT * weights.movementRoute;
+    };
+}
+
 function evaluateState(
     context: StrategicDecisionContext,
     rootPlayer: PlayerId,
@@ -384,7 +466,7 @@ function evaluateState(
     }
     if (configuration.rewardMode === "terminalOnly") return [0.5, 0.5];
     const score = normalizeMctsEvaluation(
-        evaluateActionPotential(context.state, context.board, rootPlayer, context.performance),
+        evaluateContextPotential(context, rootPlayer, context.performance),
         configuration.rewardScale,
     );
     return rootPlayer === 1 ? [score, 1 - score] : [1 - score, score];
@@ -471,7 +553,14 @@ function createActionPriors(
     missingMatchCount: number;
     priorSum: number;
 } {
-    const ranked = orderedCandidates(context, player, 16, context.shouldStop, true);
+    const ranked = orderedCandidates(
+        context,
+        player,
+        16,
+        context.shouldStop,
+        true,
+        createMctsProgressionScoreAdjustment(context, player),
+    );
     const rankedWeights = new Map<string, number>();
     ranked.forEach(({ action }, index) => {
         const key = actionKey(action);
@@ -607,6 +696,7 @@ function chooseRolloutAction(
         16,
         context.shouldStop,
         true,
+        createMctsProgressionScoreAdjustment(context, context.state.currentPlayer),
     );
     if (ranked.length === 0) {
         if (context.shouldStop?.()) {

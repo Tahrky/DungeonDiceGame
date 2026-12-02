@@ -1,15 +1,23 @@
 import type { BoardDefinition } from "../game/boards";
 import { getStartingPositions } from "../game/boards";
-import { DEFAULT_BOT_STRATEGY_WEIGHTS, scoreMonsterForProfile } from "../game/botStrategy";
+import {
+    DEFAULT_BOT_STRATEGY_WEIGHTS,
+    chooseBotObjective,
+    scoreMonsterForProfile,
+} from "../game/botStrategy";
 import { convertReservedSymbols } from "../game/diceResources";
 import { getGridDistance } from "../game/geometry";
-import { canInvokeMonster, getInvokedMonsterCount } from "../game/matchRules";
+import {
+    getInvocationAvailability,
+    getInvokedMonsterCount,
+    opposingPlayer,
+} from "../game/matchRules";
 import {
     canUseActionThisTurn,
     getMovementActionsPerTurn,
-    getMovementPathMap,
     getBuffedAttackCost,
 } from "../game/monsterActions";
+import { createObjectivePlanner } from "../game/botMovement";
 import { getMonsterMovementCost, isMonsterAsleep } from "../game/statusEffects";
 import type { DiceSymbol, PlayerId } from "../types/GameTypes";
 import { evaluateStrategicState, evaluateStrategicStateDecomposed } from "../game/ai";
@@ -49,6 +57,13 @@ export type {
     StrategicPerformanceCounters,
 } from "./strategicTypes";
 
+export type StrategicActionScoreAdjustment = (
+    source: MatchState,
+    next: MatchState,
+    player: PlayerId,
+    action: StrategicBotAction,
+) => number;
+
 export const STRATEGIC_SYMBOLS = ["invocation", "attack", "movement"] as const;
 const SOURCE_PAIRS: readonly (readonly [DiceSymbol, DiceSymbol])[] = [
     ["invocation", "invocation"],
@@ -76,7 +91,17 @@ function canMove(monster: MatchState["monsters"][number]): boolean {
     );
 }
 
-function createConversionCandidates(state: MatchState, player: PlayerId): StrategicBotAction[] {
+function createConversionCandidates(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+): StrategicBotAction[] {
+    const { state, configuration, deckMonsters } = context;
+    const canConvertToInvocation = getInvocationAvailability(
+        state.monsters,
+        player,
+        configuration,
+        deckMonsters[player],
+    ).canInvoke;
     const reserve = state.reserves[player];
     const candidates: StrategicBotAction[] = [];
     for (const targetSymbol of STRATEGIC_SYMBOLS) {
@@ -87,7 +112,16 @@ function createConversionCandidates(state: MatchState, player: PlayerId): Strate
                 targetSymbol,
             };
             const trial = { ...reserve };
-            if (!convertReservedSymbols(trial, choice.sourceSymbols, choice.targetSymbol)) continue;
+            if (
+                !convertReservedSymbols(
+                    trial,
+                    choice.sourceSymbols,
+                    choice.targetSymbol,
+                    canConvertToInvocation,
+                )
+            ) {
+                continue;
+            }
             candidates.push({ type: "convert", player, choice });
         }
     }
@@ -101,13 +135,20 @@ function createSummonCandidates(
     shouldStop?: () => boolean,
 ): StrategicBotAction[] {
     const { state, configuration, board, deckMonsters } = context;
-    if (getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer) {
+    const availability = getInvocationAvailability(
+        state.monsters,
+        player,
+        configuration,
+        deckMonsters[player],
+    );
+    if (!availability.canInvoke) {
         return [];
     }
+    const eligibleMonsterIds = new Set(availability.eligibleMonsterIds);
     const summonableMonsters = deckMonsters[player].filter(
         (monster) =>
             canSpend(state, player, "invocation", monster.cost) &&
-            canInvokeMonster(state.monsters, player, monster.id, configuration),
+            eligibleMonsterIds.has(monster.id),
     );
     if (summonableMonsters.length === 0) return [];
     const placementDiagnostics =
@@ -138,19 +179,41 @@ function createMovementCandidates(
     player: PlayerId,
 ): StrategicBotAction[] {
     const candidates: StrategicBotAction[] = [];
+    const starts = getStartingPositions(context.board);
+    const opponent = opposingPlayer(player);
+    const enemyPositions = getPlayerMonsters(context.state, opponent).map(
+        ({ position }) => position,
+    );
+    const weights = context.state.strategyWeights?.[player] ?? DEFAULT_BOT_STRATEGY_WEIGHTS;
     for (const monster of getPlayerMonsters(context.state, player)) {
         if (!canMove(monster)) continue;
         const cost = getMonsterMovementCost(monster);
         if (!canSpend(context.state, player, "movement", cost)) continue;
-        for (const path of getMovementPathMap(
+        const objective = chooseBotObjective(
+            context.state.tactics[player],
+            monster.position,
+            starts[opponent],
+            enemyPositions,
+            starts[player],
+        );
+        const planner = createObjectivePlanner(
             createMovementOptions(context.state, context.board, monster),
-        ).values()) {
+            enemyPositions,
+            context.state.tactics[player],
+            new Map(),
+            weights,
+        );
+        for (const path of planner.paths.values()) {
             const position = path[path.length - 1];
             if (!position || path.length < 2) continue;
             candidates.push({
                 type: "move",
                 monsterId: monster.id,
-                movement: { position, path, routeProgress: 0 },
+                movement: {
+                    position,
+                    path,
+                    routeProgress: planner.progressAt(objective, position),
+                },
                 cost,
                 description: "Déplacement sélectionné après évaluation stratégique globale.",
             });
@@ -294,7 +357,7 @@ function generateActions(
         physicalActionCache.delete(key);
         physicalActionCache.set(key, physical);
     }
-    const conversions = createConversionCandidates(context.state, player);
+    const conversions = createConversionCandidates(context, player);
     const generationCounts =
         context.state.debug && context.performance
             ? (context.performance.candidateGeneration ??= {
@@ -333,7 +396,7 @@ export function generateLegalStrategicActions(
 ): StrategicBotAction[] {
     if (context.state.winner !== null || context.state.currentPlayer !== player) return [];
     return [
-        ...createConversionCandidates(context.state, player),
+        ...createConversionCandidates(context, player),
         ...createPhysicalActions(context, player, true, shouldStop),
     ];
 }
@@ -354,6 +417,12 @@ export function applyStrategicAction(
                     state.reserves[action.player],
                     action.choice.sourceSymbols,
                     action.choice.targetSymbol,
+                    getInvocationAvailability(
+                        state.monsters,
+                        action.player,
+                        context.configuration,
+                        context.deckMonsters[action.player],
+                    ).canInvoke,
                 )
             ) {
                 if (context.performance) {
@@ -401,10 +470,11 @@ export function evaluateActionPotential(
     board: BoardDefinition,
     player: PlayerId,
     performance?: StrategicPerformanceCounters,
+    invocationAvailability?: Record<PlayerId, boolean>,
 ): number {
     const startedAt = performance ? globalThis.performance.now() : 0;
     if (performance?.evaluationCache) {
-        const key = createSearchCacheKey(state, player, 0);
+        const key = `${createSearchCacheKey(state, player, 0)}|invocations:${invocationAvailability?.[1] === true},${invocationAvailability?.[2] === true}`;
         const cached = performance.evaluationCache.get(key);
         if (cached !== undefined) {
             performance.evaluationCacheHits = (performance.evaluationCacheHits ?? 0) + 1;
@@ -414,7 +484,13 @@ export function evaluateActionPotential(
             return cached;
         }
         performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
-        const evaluated = calculateActionPotential(state, board, player, performance);
+        const evaluated = calculateActionPotential(
+            state,
+            board,
+            player,
+            performance,
+            invocationAvailability,
+        );
         if (performance.evaluationCache.size >= 512) {
             const oldest = performance.evaluationCache.keys().next().value;
             if (oldest !== undefined) performance.evaluationCache.delete(oldest);
@@ -428,7 +504,13 @@ export function evaluateActionPotential(
     if (performance) {
         performance.evaluationCacheMisses = (performance.evaluationCacheMisses ?? 0) + 1;
     }
-    const evaluated = calculateActionPotential(state, board, player, performance);
+    const evaluated = calculateActionPotential(
+        state,
+        board,
+        player,
+        performance,
+        invocationAvailability,
+    );
     if (performance) {
         performance.evaluations++;
         performance.evaluationTimeMs =
@@ -442,13 +524,29 @@ function calculateActionPotential(
     board: BoardDefinition,
     player: PlayerId,
     performance?: StrategicPerformanceCounters,
+    invocationAvailability?: Record<PlayerId, boolean>,
 ): number {
     const reserve = state.reserves[player];
     const invoked = getInvokedMonsterCount(state.monsters, player);
-    let potential = reserve.invocation * 1.5 + reserve.attack * 1.25 + reserve.movement;
-    if (reserve.invocation > 0) potential += reserve.invocation >= 3 ? 3 : 1;
-    if (invoked === 0 && reserve.invocation > 0) potential += 2;
+    const invocationPotential = invocationAvailability?.[player] === true
+        ? reserve.invocation * 1.5 +
+          (reserve.invocation > 0 ? (reserve.invocation >= 3 ? 3 : 1) : 0) +
+          (invoked === 0 && reserve.invocation > 0 ? 2 : 0)
+        : 0;
+    const potential = invocationPotential + reserve.attack * 1.25 + reserve.movement;
     const snapshot = createStrategicSnapshot(state, board, player);
+    if (invocationAvailability) {
+        snapshot.reserves = {
+            1: {
+                ...snapshot.reserves[1],
+                invocation: invocationAvailability[1] ? snapshot.reserves[1].invocation : 0,
+            },
+            2: {
+                ...snapshot.reserves[2],
+                invocation: invocationAvailability[2] ? snapshot.reserves[2].invocation : 0,
+            },
+        };
+    }
     if (state.debug && performance && snapshot.evaluationConfiguration?.mode === "decomposed") {
         performance.lastEvaluationBreakdown = evaluateStrategicStateDecomposed(
             snapshot,
@@ -462,15 +560,48 @@ function calculateActionPotential(
     return evaluateStrategicState(snapshot) + potential;
 }
 
+export function evaluateContextPotential(
+    context: StrategicDecisionContext,
+    player: PlayerId,
+    performance?: StrategicPerformanceCounters,
+): number {
+    const invocationAvailability = {
+        1: getInvocationAvailability(
+            context.state.monsters,
+            1,
+            context.configuration,
+            context.deckMonsters[1],
+        ).canInvoke,
+        2: getInvocationAvailability(
+            context.state.monsters,
+            2,
+            context.configuration,
+            context.deckMonsters[2],
+        ).canInvoke,
+    };
+    return evaluateActionPotential(
+        context.state,
+        context.board,
+        player,
+        performance,
+        invocationAvailability,
+    );
+}
+
 export function scoreAction(
     context: StrategicDecisionContext,
     player: PlayerId,
     action: StrategicBotAction,
+    scoreAdjustment?: StrategicActionScoreAdjustment,
 ): ScoredAction | null {
     if (context.performance) context.performance.candidateScored++;
     const next = applyStrategicAction(context, context.state, action);
     if (!next) return null;
-    let score = evaluateActionPotential(next, context.board, player, context.performance);
+    let score = evaluateContextPotential(
+        { ...context, state: next },
+        player,
+        context.performance,
+    );
     if (action.type === "move") {
         const before = context.state.monsters.find(({ id }) => id === action.monsterId);
         const enemyStart = getStartingPositions(context.board)[player === 1 ? 2 : 1];
@@ -483,6 +614,15 @@ export function scoreAction(
         score +=
             getAvailableAttackChoices(next, context.board, action.monsterId, false, true).length *
             4;
+        if (
+            context.state.experimentalRouteProgress?.[player] === true &&
+            context.state.engines?.[player] !== "heuristic" &&
+            context.state.engines?.[player] !== "mcts"
+        ) {
+            const weights =
+                context.state.strategyWeights?.[player] ?? DEFAULT_BOT_STRATEGY_WEIGHTS;
+            score += action.movement.routeProgress * 4 * weights.movementRoute;
+        }
     }
     if (action.type === "convert") {
         const affordableBefore = context.deckMonsters[player].filter((monster) =>
@@ -513,6 +653,7 @@ export function scoreAction(
                 ) * 0.1;
         }
     }
+    if (scoreAdjustment) score += scoreAdjustment(context.state, next, player, action);
     return { action, score };
 }
 
@@ -716,12 +857,14 @@ export function orderedCandidates(
     width: number,
     shouldStop?: () => boolean,
     skipSummonsIfStopped = false,
+    scoreAdjustment?: StrategicActionScoreAdjustment,
 ): ScoredAction[] {
     return scorePreselectedCandidates(
         context,
         preselectCandidates(context, player, width, shouldStop, skipSummonsIfStopped),
         width,
         shouldStop,
+        scoreAdjustment,
     );
 }
 
@@ -769,6 +912,7 @@ export function scorePreselectedCandidates(
     candidates: readonly ScoredAction[],
     width: number,
     shouldStop?: () => boolean,
+    scoreAdjustment?: StrategicActionScoreAdjustment,
 ): ScoredAction[] {
     const deepWidth = Math.min(width, 16);
     const scored: ScoredAction[] = [];
@@ -780,7 +924,7 @@ export function scorePreselectedCandidates(
             scored.push({ action, score: preScoreAction(context, player, action) });
             break;
         }
-        const candidate = scoreAction(context, player, action);
+        const candidate = scoreAction(context, player, action, scoreAdjustment);
         if (candidate) scored.push(candidate);
     }
     const ranked = scored.sort(

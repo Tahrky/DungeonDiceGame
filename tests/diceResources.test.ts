@@ -7,11 +7,15 @@ import {
     createEmptyDiceReserve,
     getAvailableSymbolCount,
     getRollableDieFaces,
+    getPlayerRollableDieFaces,
     rollDieSymbol,
+    rollPlayerDieSymbol,
     spendSymbols,
     storeRemainingDice,
     storeRolledDie,
 } from "../src/game/diceResources";
+import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
+import { createPlacedMonster } from "../src/game/monsterActions";
 
 import type { RolledDie } from "../src/types/GameTypes";
 
@@ -33,6 +37,39 @@ describe("dés", () => {
     it("utilise le choix injecté sur les faces disponibles et rejette un indice invalide", () => {
         expect(rollDieSymbol(DICE[0], true, (count) => count - 1)).toBe("movement");
         expect(() => rollDieSymbol(DICE[0], true, (count) => count)).toThrow(RangeError);
+    });
+
+    it("partage les faces effectives entre le lancer réel et les simulations", () => {
+        const configuration = getDefaultGameConfiguration();
+        configuration.maxMonstersPerPlayer = 1;
+        const slime = configuration.monsters.find(({ id }) => id === "slime");
+        if (!slime) throw new Error("Slime de test introuvable.");
+        const eliminated = createPlacedMonster(
+            "eliminated-slime",
+            slime,
+            1,
+            { x: 0, y: 0 },
+            [{ x: 0, y: 0 }],
+            1,
+        );
+        eliminated.currentHp = 0;
+
+        expect(getPlayerRollableDieFaces(DICE[0], [eliminated], 1, configuration)).toEqual([
+            "attack",
+            "attack",
+            "movement",
+        ]);
+        expect(rollPlayerDieSymbol(DICE[0], [eliminated], 1, configuration, () => 0)).toBe(
+            "attack",
+        );
+
+        configuration.removeInvocationDiceWhenNoMonsters = false;
+        expect(getPlayerRollableDieFaces(DICE[0], [eliminated], 1, configuration)).toEqual(
+            DICE[0].faces,
+        );
+        expect(rollPlayerDieSymbol(DICE[0], [eliminated], 1, configuration, () => 0)).toBe(
+            "invocation",
+        );
     });
 });
 

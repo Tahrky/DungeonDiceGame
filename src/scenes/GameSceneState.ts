@@ -1,6 +1,7 @@
 import { GameSceneData } from "./GameSceneData";
 import { isGameSnapshot } from "./GameSceneProtocol";
 import { addSymbolsToReserve, convertReservedSymbols } from "../game/diceResources";
+import { getInvocationAvailability } from "../game/matchRules";
 import { getMatchRandomState, restoreMatchRandomStreams } from "../game/random";
 import {
     canUseActionThisTurn,
@@ -174,6 +175,12 @@ export abstract class GameSceneState extends GameSceneData {
                 this.diceReserves[this.currentPlayer],
                 this.actionMode.selectedSymbols,
                 targetSymbol,
+                getInvocationAvailability(
+                    this.placedMonsters,
+                    this.currentPlayer,
+                    this.gameConfiguration,
+                    this.getDeckMonsters(this.currentPlayer),
+                ).canInvoke,
             )
         ) {
             this.actionMode = { type: "idle" };

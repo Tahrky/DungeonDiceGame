@@ -12,7 +12,6 @@ import {
 } from "../game/gameConfiguration";
 import { createPlacedMonster, getAttackCost } from "../game/monsterActions";
 import { getDefaultDeck, getPlayerDecks, parseDeck, type GameSetup } from "../game/decks";
-import { getInvokedMonsterCount } from "../game/matchRules";
 import { isSamePosition } from "../game/geometry";
 import { getMonsterMovementCost as calculateMonsterMovementCost } from "../game/statusEffects";
 import { createMatchRandomStreams, type MatchRandomStreams } from "../game/random";
@@ -252,13 +251,6 @@ export abstract class GameSceneData extends Phaser.Scene {
 
     protected getBlockedCells(): Position[] {
         return [...this.board.blockedCells, ...this.obstacles.map(({ position }) => position)];
-    }
-
-    protected hasReachedMonsterLimit(player = this.currentPlayer): boolean {
-        return (
-            getInvokedMonsterCount(this.placedMonsters, player) >=
-            this.gameConfiguration.maxMonstersPerPlayer
-        );
     }
 
     protected getMonsterMovementCost(monster: PlacedMonster): number {

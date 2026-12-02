@@ -61,6 +61,10 @@ export interface BotDecisionOptions {
     progressiveWideningK?: number;
     progressiveWideningAlpha?: number;
     progressiveWideningInitialWidth?: number;
+    experimentalRouteProgress?: boolean;
+    antiStagnationEnabled?: boolean;
+    antiStagnationThreshold?: 2 | 3 | 4;
+    antiStagnationIntensity?: number;
 }
 
 const OPTION_KEYS = new Set([
@@ -108,6 +112,10 @@ const OPTION_KEYS = new Set([
     "progressiveWideningK",
     "progressiveWideningAlpha",
     "progressiveWideningInitialWidth",
+    "experimentalRouteProgress",
+    "antiStagnationEnabled",
+    "antiStagnationThreshold",
+    "antiStagnationIntensity",
 ]);
 
 export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | null {
@@ -278,6 +286,10 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             if (option !== "heuristic" && option !== "terminalOnly") return null;
             continue;
         }
+        if (key === "antiStagnationThreshold") {
+            if (option !== 2 && option !== 3 && option !== 4) return null;
+            continue;
+        }
         if (
             key === "mctsExplorationConstant" ||
             key === "mctsCPuct" ||
@@ -285,7 +297,8 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
             key === "mctsRolloutTemperature" ||
             key === "mctsRewardScale" ||
             key === "progressiveWideningK" ||
-            key === "progressiveWideningAlpha"
+            key === "progressiveWideningAlpha" ||
+            key === "antiStagnationIntensity"
         ) {
             if (
                 typeof option !== "number" ||
@@ -502,6 +515,18 @@ export function parseBotDecisionOptions(value: unknown): BotDecisionOptions | nu
         ...(value.progressiveWideningInitialWidth === undefined
             ? {}
             : { progressiveWideningInitialWidth: value.progressiveWideningInitialWidth as number }),
+        ...(value.experimentalRouteProgress === undefined
+            ? {}
+            : { experimentalRouteProgress: value.experimentalRouteProgress === true }),
+        ...(value.antiStagnationEnabled === undefined
+            ? {}
+            : { antiStagnationEnabled: value.antiStagnationEnabled === true }),
+        ...(value.antiStagnationThreshold === undefined
+            ? {}
+            : { antiStagnationThreshold: value.antiStagnationThreshold as 2 | 3 | 4 }),
+        ...(value.antiStagnationIntensity === undefined
+            ? {}
+            : { antiStagnationIntensity: value.antiStagnationIntensity as number }),
     };
 }
 

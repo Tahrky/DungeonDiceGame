@@ -1,6 +1,6 @@
 import type { GameConfiguration } from "../game/gameConfiguration";
 import type { BoardDefinition } from "../game/boards";
-import { canInvokeMonster, getInvokedMonsterCount } from "../game/matchRules";
+import { canInvokeMonster, getInvocationAvailability } from "../game/matchRules";
 import type { PatternPlacement } from "../game/placement";
 import { shuffle } from "../game/random";
 import type { Monster } from "../types/GameTypes";
@@ -143,7 +143,12 @@ export function createDeploymentDecider(
             throw new Error("Le décideur d'invocation appartient à un autre joueur.");
         }
         if (
-            getInvokedMonsterCount(state.monsters, player) >= configuration.maxMonstersPerPlayer ||
+            !getInvocationAvailability(
+                state.monsters,
+                player,
+                configuration,
+                deckMonsters,
+            ).canInvoke ||
             state.winner !== null
         ) {
             return null;

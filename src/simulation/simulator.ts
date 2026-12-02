@@ -83,6 +83,7 @@ export function createInitialState(
         reserves: byPlayer(() => createEmptyDiceReserve()),
         monsters: [],
         movementStagnation: {},
+        attacksThisTurn: byPlayer(() => false),
         history: [],
         statistics: byPlayer(() => createStats()),
         nextMonsterId: 1,
@@ -248,6 +249,19 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
     ) {
         throw new RangeError("Le budget temporel stratégique est invalide.");
     }
+    if (
+        (options.experimentalRouteProgress !== undefined &&
+            typeof options.experimentalRouteProgress !== "boolean") ||
+        (options.antiStagnationEnabled !== undefined &&
+            typeof options.antiStagnationEnabled !== "boolean") ||
+        (options.antiStagnationThreshold !== undefined &&
+            ![2, 3, 4].includes(options.antiStagnationThreshold)) ||
+        (options.antiStagnationIntensity !== undefined &&
+            (!Number.isFinite(options.antiStagnationIntensity) ||
+                options.antiStagnationIntensity < 0))
+    ) {
+        throw new RangeError("Les options expérimentales de progression sont invalides.");
+    }
     const mctsSettings = Object.fromEntries(
         Object.entries(options).filter(
             ([key]) => key.startsWith("mcts") || key.startsWith("progressiveWidening"),
@@ -273,8 +287,17 @@ function validateSimulationOptions(options: SimulationOptions, startIndex: numbe
                         key === "adaptiveWidthEnabled" ||
                         key === "adaptiveBudgetEnabled" ||
                         key === "progressiveWideningEnabled" ||
-                        key === "mctsUseHeuristicPriors"
+                        key === "mctsUseHeuristicPriors" ||
+                        key === "experimentalRouteProgress" ||
+                        key === "antiStagnationEnabled"
                             ? typeof enabled !== "boolean"
+                            : key === "antiStagnationThreshold"
+                              ? typeof enabled !== "number" ||
+                                ![2, 3, 4].includes(enabled)
+                              : key === "antiStagnationIntensity"
+                                ? typeof enabled !== "number" ||
+                                  !Number.isFinite(enabled) ||
+                                  enabled < 0
                             : key === "mctsSelectionPolicy"
                             ? enabled !== "uct" && enabled !== "puct"
                             : key === "mctsRolloutPolicy"
