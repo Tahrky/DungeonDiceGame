@@ -1,5 +1,6 @@
 import { getStartingPositions, type BoardDefinition } from "../game/boards";
 import { positionKey } from "../game/geometry";
+import { getStartingTerritories } from "../game/territory";
 import { getMonsterSymbol } from "../game/monsterSymbols";
 import type { PlacedMonster, PlayerId } from "../types/GameTypes";
 import { getBlockedCells, type MatchState } from "./matchState";
@@ -9,13 +10,18 @@ const TERRITORY_SYMBOLS: Record<PlayerId, string> = { 1: "a", 2: "b" };
 
 export function buildMatchBoard(
     board: BoardDefinition,
-    state: Pick<MatchState, "monsters" | "obstacles">,
+    state: Pick<MatchState, "monsters" | "obstacles" | "startingTerritory">,
     monsterSymbols: ReadonlyMap<string, string>,
     monsterDefinitions: readonly { id: string; name: string }[],
 ): FinalBoard {
     const starts = getStartingPositions(board);
     const livingMonstersByPosition = new Map<string, PlacedMonster>();
     const territoryOwnerByCell = new Map<string, PlayerId>();
+    const startingCells = getStartingTerritories(board, state.startingTerritory);
+    for (const player of [1, 2] as const) {
+        for (const cell of startingCells[player])
+            territoryOwnerByCell.set(positionKey(cell), player);
+    }
     for (const monster of state.monsters) {
         for (const cell of monster.cells) {
             const key = positionKey(cell);

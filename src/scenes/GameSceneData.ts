@@ -13,6 +13,7 @@ import {
 import { createPlacedMonster, getAttackCost } from "../game/monsterActions";
 import { getDefaultDeck, getPlayerDecks, parseDeck, type GameSetup } from "../game/decks";
 import { isSamePosition } from "../game/geometry";
+import { getPlayerTerritory, getStartingTerritories } from "../game/territory";
 import { getMonsterMovementCost as calculateMonsterMovementCost } from "../game/statusEffects";
 import { createMatchRandomStreams, type MatchRandomStreams } from "../game/random";
 import {
@@ -237,14 +238,20 @@ export abstract class GameSceneData extends Phaser.Scene {
     }
 
     protected getOwnedCells(owner: PlayerId): Position[] {
-        return this.placedMonsters
-            .filter((placed) => placed.owner === owner)
-            .flatMap(({ cells }) => cells);
+        return getPlayerTerritory(
+            this.board,
+            this.placedMonsters,
+            owner,
+            this.gameConfiguration.startingTerritory,
+        );
     }
 
     protected getOccupiedCells(): Position[] {
         return [
             ...Object.values(this.startingPositions),
+            ...Object.values(
+                getStartingTerritories(this.board, this.gameConfiguration.startingTerritory),
+            ).flat(),
             ...this.placedMonsters.flatMap(({ cells }) => cells),
         ];
     }

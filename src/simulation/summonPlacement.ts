@@ -2,6 +2,7 @@ import { PLACEMENT_PATTERNS } from "../data/placementPatterns";
 import { createPlacedMonster } from "../game/monsterActions";
 import { getStartingPositions, type BoardDefinition } from "../game/boards";
 import { getGridDistance, positionKey } from "../game/geometry";
+import { getPlayerTerritory, getStartingTerritories } from "../game/territory";
 import { byPlayer, getInvokedMonsterCount, opposingPlayer } from "../game/matchRules";
 import {
     createInitialDeploymentProtection,
@@ -80,10 +81,17 @@ function getFirstDeploymentProtection(
         return undefined;
     }
     const blockedCells = getBlockedCells(state, board);
+    const opponentCells = getPlayerTerritory(
+        board,
+        state.monsters,
+        opponent,
+        state.startingTerritory,
+    );
     const placementKey = [
         board.width,
         board.height,
         opponent,
+        state.startingTerritory === true,
         ...blockedCells.map(positionKey).sort(),
         "|",
         ...occupiedCells.map(positionKey).sort(),
@@ -96,10 +104,13 @@ function getFirstDeploymentProtection(
                 boardHeight: board.height,
                 start: opponentStart,
                 occupiedCells,
-                connectedCells: [opponentStart],
+                connectedCells: [opponentStart, ...opponentCells],
+                overlappingCells: opponentCells,
                 blockedCells,
             },
-            (cells) => !mayOverlapFirstDeployment(cells, opponentStart),
+            state.startingTerritory
+                ? undefined
+                : (cells) => !mayOverlapFirstDeployment(cells, opponentStart),
         );
         if (preservesFirstDeployment) {
             state.placementProtectionCache = { key: placementKey, preservesFirstDeployment };
@@ -118,10 +129,12 @@ function createSummonSearchContext(
     const starts = getStartingPositions(board);
     const blockedCells = getBlockedCells(state, board);
     const opponent = opposingPlayer(player);
-    const occupiedCells = [...Object.values(starts), ...state.monsters.flatMap((m) => m.cells)];
-    const ownCells = state.monsters
-        .filter((monster) => monster.owner === player)
-        .flatMap((monster) => monster.cells);
+    const occupiedCells = [
+        ...Object.values(starts),
+        ...Object.values(getStartingTerritories(board, state.startingTerritory)).flat(),
+        ...state.monsters.flatMap((m) => m.cells),
+    ];
+    const ownCells = getPlayerTerritory(board, state.monsters, player, state.startingTerritory);
     const enemyPositions = state.monsters
         .filter((monster) => monster.owner !== player && monster.currentHp > 0)
         .map((monster) => monster.position);
@@ -143,7 +156,10 @@ function createSummonSearchContext(
             connectedCells: [starts[player], ...ownCells],
             overlappingCells: ownCells,
             blockedCells,
-            isPlacementAllowed: (position) => !livingMonsterKeys.has(positionKey(position)),
+            isPlacementAllowed: (position) =>
+                !Object.values(starts).some(
+                    (start) => positionKey(start) === positionKey(position),
+                ) && !livingMonsterKeys.has(positionKey(position)),
             isFootprintAllowed: getFirstDeploymentProtection(
                 state,
                 board,
@@ -237,7 +253,13 @@ function createPlacementScorer(
     );
     const weights = state.strategyWeights?.[player] ?? DEFAULT_BOT_STRATEGY_WEIGHTS;
     const threatened = enemyPositions.some((enemy) => getGridDistance(enemy, starts[player]) <= 5);
-    const formation = createFormationScorer(board, state.monsters, player, starts[player]);
+    const formation = createFormationScorer(
+        board,
+        state.monsters,
+        player,
+        starts[player],
+        state.startingTerritory,
+    );
     const defend = tactic === "defense" || threatened;
     const guardPriority = getGuardPriority(defend, tactic, formation.hasBackstabThreat);
     const pathBlockadeScore =

@@ -65,6 +65,7 @@ export function createInitialState(
         recordHistory: options.lightweight !== true || options.debug === true,
         ...(options.aggregate ? { recordHistory: false } : {}),
         protectFirstDeployment: configuration.protectFirstDeployment,
+        startingTerritory: configuration.startingTerritory,
         ...createBotDecisionSettings(configuration, options),
         strategyWeights,
         decisionTraces: decisionTraceLevel === "none" ? undefined : [],

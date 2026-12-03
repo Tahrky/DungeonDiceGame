@@ -164,6 +164,7 @@ export abstract class GameSceneInvocation extends GameSceneState {
         const key = JSON.stringify({
             board: this.board.id,
             dimensions: [this.board.width, this.board.height],
+            startingTerritory: this.gameConfiguration.startingTerritory,
             player,
             monsters: this.placedMonsters.map(({ id, owner, cells }) => [id, owner, cells]),
             obstacles: this.obstacles.map(({ position }) => position),
@@ -178,7 +179,8 @@ export abstract class GameSceneInvocation extends GameSceneState {
             boardHeight: this.board.height,
             start: this.startingPositions[opponent],
             occupiedCells: this.getOccupiedCells(),
-            connectedCells: [this.startingPositions[opponent]],
+            connectedCells: [this.startingPositions[opponent], ...this.getOwnedCells(opponent)],
+            overlappingCells: this.getOwnedCells(opponent),
             blockedCells: this.getBlockedCells(),
         });
         this.firstDeploymentProtectionCache = { key, protection };

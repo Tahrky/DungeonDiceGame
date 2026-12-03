@@ -15,5 +15,6 @@ export function createMovementOptions(
         getBlockedCells(state, board),
         monster,
         monster.position,
+        state.startingTerritory,
     );
 }

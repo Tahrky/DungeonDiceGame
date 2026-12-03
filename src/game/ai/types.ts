@@ -6,6 +6,7 @@ import type { MonsterRole } from "./strategicContext";
 
 export interface StrategicSnapshot {
     board: BoardDefinition;
+    startingTerritory?: boolean;
     blockedCells?: readonly Position[];
     health: Record<PlayerId, number>;
     initialHealth: number;

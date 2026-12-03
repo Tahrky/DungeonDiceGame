@@ -96,6 +96,7 @@ export abstract class GameSceneMovement extends GameSceneCombat {
             this.getBlockedCells(),
             monster,
             destination,
+            this.gameConfiguration.startingTerritory,
         );
     }
 

@@ -1,7 +1,9 @@
 import { PLACEMENT_PATTERNS } from "../../data/placementPatterns";
-import { isSamePosition } from "../../game/geometry";
+import { getGridDistance, isSamePosition, positionKey } from "../../game/geometry";
 import { getPatternCells } from "../../game/placement";
-import type { PlayerId, Position } from "../../types/GameTypes";
+import { createPlacedMonster } from "../../game/monsterActions";
+import type { PlacedMonster, PlayerId, Position } from "../../types/GameTypes";
+import { blendColor } from "./boardColors";
 import type { GameViewState } from "./GameViewState";
 
 export interface CellStyle {
@@ -17,6 +19,7 @@ export interface BoardActions {
     getAttackCandidates: (attackerId: string, attackIndex: number) => Position[];
     getAttackRange: (attackerId: string, attackIndex: number) => Position[];
     getAttackPreview: (attackerId: string, attackIndex: number, target: Position) => Position[];
+    getMaximumAttackReach: (monster: PlacedMonster) => Position[];
 }
 
 export interface CellRenderContext {
@@ -27,11 +30,14 @@ export interface CellRenderContext {
     attackCandidates: readonly Position[];
     attackPreview: readonly Position[];
     movementCandidates: readonly Position[];
+    maximumAttackReach: ReadonlySet<string>;
 }
 
 const VALID_ACTION_COLOR = 0xf1cf65;
 const INVALID_MOVE_COLOR = 0x555d68;
 const ACTION_HOVER_COLOR = 0x54c8c0;
+const MAXIMUM_ATTACK_REACH_COLOR = 0x404040;
+const MAXIMUM_ATTACK_REACH_OPACITY = 0.8;
 
 const OWNER_COLORS: Record<PlayerId, number> = {
     1: 0x914d49,
@@ -81,16 +87,66 @@ function getPlacementPreviewCells(state: GameViewState): Position[] {
         : [];
 }
 
+function getReachPreviewMonster(
+    state: GameViewState,
+    actions: BoardActions,
+    previewCells: Position[],
+): PlacedMonster | undefined {
+    const { hoveredCell } = state;
+    if (state.winner !== null || !hoveredCell) return undefined;
+    if (!state.selectedMonster) {
+        return state.placedMonsters.find(
+            (monster) => monster.currentHp > 0 && isSamePosition(monster.position, hoveredCell),
+        );
+    }
+    if (
+        !state.hasRolled ||
+        state.actionMode.type !== "idle" ||
+        (state.onlineGame && !state.isLocalTurn)
+    )
+        return undefined;
+    const origin = state.lockedPreviewCell ?? state.hoveredCell;
+    if (!state.pendingCells && !actions.canPlace(origin)) return undefined;
+    const candidates = previewCells.filter(
+        (cell) =>
+            !Object.values(state.startingPositions).some((base) => isSamePosition(base, cell)) &&
+            !state.placedMonsters.some(
+                (monster) => monster.currentHp > 0 && isSamePosition(monster.position, cell),
+            ) &&
+            !state.obstacles.some(({ position }) => isSamePosition(position, cell)),
+    );
+    candidates.sort(
+        (first, second) =>
+            getGridDistance(first, hoveredCell) - getGridDistance(second, hoveredCell),
+    );
+    const position = candidates[0];
+    return position
+        ? createPlacedMonster(
+              "placement-preview",
+              state.selectedMonster,
+              state.currentPlayer,
+              position,
+              previewCells,
+              state.turnNumber,
+          )
+        : undefined;
+}
+
 export function createCellRenderContext(
     state: GameViewState,
     actions: BoardActions,
 ): CellRenderContext {
     const attack = getActiveAttack(state);
     const { hoveredCell, actionMode } = state;
+    const previewCells = getPlacementPreviewCells(state);
+    const previewMonster = getReachPreviewMonster(state, actions, previewCells);
     return {
         state,
         actions,
-        previewCells: getPlacementPreviewCells(state),
+        previewCells,
+        maximumAttackReach: new Set(
+            previewMonster ? actions.getMaximumAttackReach(previewMonster).map(positionKey) : [],
+        ),
         attackRange: attack ? actions.getAttackRange(attack.attackerId, attack.attackIndex) : [],
         attackCandidates: attack
             ? actions.getAttackCandidates(attack.attackerId, attack.attackIndex)
@@ -111,6 +167,7 @@ export function createCellRenderContext(
 function getBaseCellColor(cell: Position, state: GameViewState): number {
     for (const player of [1, 2] as const) {
         if (isSamePosition(state.startingPositions[player], cell)) return OWNER_COLORS[player];
+        if (hasCell(state.startingTerritories?.[player] ?? null, cell)) return OWNER_COLORS[player];
     }
 
     const owner = state.placedMonsters.find((monster) =>
@@ -158,7 +215,16 @@ function getPlacementCellStyle(cell: Position, context: CellRenderContext): Cell
         return { color: isValid ? colors.valid : colors.invalid, fillAlpha: isValid ? 1 : 0.7 };
     }
 
-    return { color: getBaseCellColor(cell, state), fillAlpha: 1 };
+    return {
+        color: context.maximumAttackReach.has(positionKey(cell))
+            ? blendColor(
+                  getBaseCellColor(cell, state),
+                  MAXIMUM_ATTACK_REACH_COLOR,
+                  MAXIMUM_ATTACK_REACH_OPACITY,
+              )
+            : getBaseCellColor(cell, state),
+        fillAlpha: 1,
+    };
 }
 
 export function getCellStyle(cell: Position, context: CellRenderContext): CellStyle {

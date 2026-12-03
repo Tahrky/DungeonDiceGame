@@ -9,6 +9,7 @@ import {
     getMovementActionsPerTurn,
 } from "../game/monsterActions";
 import { getBoardOrigin } from "../game/boards";
+import { getStartingTerritories } from "../game/territory";
 import type { GameHudActions } from "./game/GameHud";
 import type { GameViewState } from "./game/GameViewState";
 import type {
@@ -52,6 +53,10 @@ export abstract class GameSceneState extends GameSceneData {
             actionHistoryScrollOffset: this.actionHistoryScrollOffset,
             hoveredCell: this.hoveredCell,
             startingPositions: this.startingPositions,
+            startingTerritories: getStartingTerritories(
+                this.board,
+                this.gameConfiguration.startingTerritory,
+            ),
             boardOrigin: getBoardOrigin(this.board),
         };
     }

@@ -6,7 +6,7 @@ import { parseMonsterConfiguration } from "./monsterConfiguration";
 import type { Monster } from "../types/GameTypes";
 
 export const GAME_CONFIGURATION_STORAGE_KEY = "dungeon-dice.configuration";
-export const GAME_CONFIGURATION_VERSION = 9;
+export const GAME_CONFIGURATION_VERSION = 10;
 
 export interface GameConfiguration {
     version: typeof GAME_CONFIGURATION_VERSION;
@@ -18,6 +18,7 @@ export interface GameConfiguration {
     allowBaseAttackOnSummonTurn: boolean;
     removeInvocationDiceWhenNoMonsters: boolean;
     protectFirstDeployment: boolean;
+    startingTerritory: boolean;
     maxMonstersPerPlayer: number;
     maxSummonsPerMonster: number;
     monstersKilledForVictory: number;
@@ -32,6 +33,7 @@ const MIGRATED_OPTIONS = [
     "allowBaseAttackOnSummonTurn",
     "removeInvocationDiceWhenNoMonsters",
     "protectFirstDeployment",
+    "startingTerritory",
     "maxSummonsPerMonster",
 ] as const;
 
@@ -100,6 +102,7 @@ export function getDefaultGameConfiguration(): GameConfiguration {
         allowBaseAttackOnSummonTurn: GAME_OPTIONS.allowBaseAttackOnSummonTurn.default,
         removeInvocationDiceWhenNoMonsters: GAME_OPTIONS.removeInvocationDiceWhenNoMonsters.default,
         protectFirstDeployment: GAME_OPTIONS.protectFirstDeployment.default,
+        startingTerritory: GAME_OPTIONS.startingTerritory.default,
         maxMonstersPerPlayer: GAME_OPTIONS.maxMonstersPerPlayer.default,
         maxSummonsPerMonster: GAME_OPTIONS.maxSummonsPerMonster.default,
         monstersKilledForVictory: GAME_OPTIONS.monstersKilledForVictory.default,
@@ -245,6 +248,7 @@ export function parseGameConfiguration(value: unknown): GameConfiguration | null
         typeof migrated.allowBaseAttackOnSummonTurn !== "boolean" ||
         typeof migrated.removeInvocationDiceWhenNoMonsters !== "boolean" ||
         typeof migrated.protectFirstDeployment !== "boolean" ||
+        typeof migrated.startingTerritory !== "boolean" ||
         !isOptionInRange(migrated.maxMonstersPerPlayer, GAME_OPTIONS.maxMonstersPerPlayer) ||
         !isOptionInRange(migrated.maxSummonsPerMonster, GAME_OPTIONS.maxSummonsPerMonster) ||
         migrated.deckSize <
@@ -273,6 +277,7 @@ export function parseGameConfiguration(value: unknown): GameConfiguration | null
         allowBaseAttackOnSummonTurn: migrated.allowBaseAttackOnSummonTurn,
         removeInvocationDiceWhenNoMonsters: migrated.removeInvocationDiceWhenNoMonsters,
         protectFirstDeployment: migrated.protectFirstDeployment,
+        startingTerritory: migrated.startingTerritory,
         maxMonstersPerPlayer: migrated.maxMonstersPerPlayer,
         maxSummonsPerMonster: migrated.maxSummonsPerMonster,
         monstersKilledForVictory: migrated.monstersKilledForVictory,
@@ -281,6 +286,13 @@ export function parseGameConfiguration(value: unknown): GameConfiguration | null
 }
 
 export function parseSavedMatchConfiguration(value: unknown): GameConfiguration | null {
+    if (
+        isPlainRecord(value) &&
+        isIntegerInRange(value.version, 1, 9) &&
+        value.startingTerritory === undefined
+    ) {
+        value = { ...value, startingTerritory: false };
+    }
     if (
         isPlainRecord(value) &&
         typeof value.version === "number" &&

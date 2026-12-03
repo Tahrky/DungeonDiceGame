@@ -67,6 +67,7 @@ export function createSearchCacheKey(
     return [
         rootPlayer,
         state.currentPlayer,
+        state.startingTerritory === true,
         state.turn,
         state.winner ?? "playing",
         state.health[1],

@@ -31,6 +31,7 @@ export const GAME_OPTIONS = {
     allowBaseAttackOnSummonTurn: { default: false },
     removeInvocationDiceWhenNoMonsters: { default: true },
     protectFirstDeployment: { default: true },
+    startingTerritory: { default: true },
     maxMonstersPerPlayer: { default: 8, min: 1, max: 20 },
     maxSummonsPerMonster: { default: 2, min: 1, max: 20 },
     monstersKilledForVictory: { default: 7, min: 1, max: 20 },

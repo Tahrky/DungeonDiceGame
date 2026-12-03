@@ -1,6 +1,7 @@
 import { getStartingPositions } from "../boards";
 import { getGridDistance, positionKey } from "../geometry";
 import { opposingPlayer } from "../matchRules";
+import { getPlayerTerritory } from "../territory";
 import { getAttackZoneOptions, getBuffedAttackCost } from "../monsterActions";
 import type { PlayerId, PlacedMonster } from "../../types/GameTypes";
 import { livingMonsters } from "./common";
@@ -92,8 +93,16 @@ function armyValue(monsters: readonly PlacedMonster[]): number {
     }, 0);
 }
 
-function territoryValue(monsters: readonly PlacedMonster[]): number {
-    return new Set(monsters.flatMap((monster) => monster.cells.map(positionKey))).size;
+function territoryValue(
+    snapshot: StrategicSnapshot,
+    monsters: readonly PlacedMonster[],
+    player: PlayerId,
+): number {
+    return new Set(
+        getPlayerTerritory(snapshot.board, monsters, player, snapshot.startingTerritory).map(
+            positionKey,
+        ),
+    ).size;
 }
 
 function affordableThreat(
@@ -196,14 +205,14 @@ function componentValues(
     const ownArmy = armyValue(own);
     const enemyArmy = armyValue(enemies);
     const ownPosition =
-        territoryValue(own) +
+        territoryValue(snapshot, own, player) +
         own.reduce(
             (score, monster) =>
                 score + Math.max(0, 8 - getGridDistance(monster.position, enemyBase)) * 0.25,
             0,
         );
     const enemyPosition =
-        territoryValue(enemies) +
+        territoryValue(snapshot, enemies, opponent) +
         enemies.reduce(
             (score, monster) =>
                 score + Math.max(0, 8 - getGridDistance(monster.position, ownBase)) * 0.25,

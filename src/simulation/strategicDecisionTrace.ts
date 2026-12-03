@@ -70,6 +70,7 @@ export function createDecisionSnapshot(
             nextMonsterId: state.nextMonsterId,
             monstersKilledForVictory: state.monstersKilledForVictory,
             allowBaseAttackOnSummonTurn: state.allowBaseAttackOnSummonTurn,
+            startingTerritory: state.startingTerritory,
             ...(state.protectFirstDeployment === undefined
                 ? {}
                 : { protectFirstDeployment: state.protectFirstDeployment }),

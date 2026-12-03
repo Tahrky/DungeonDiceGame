@@ -2,6 +2,7 @@ import type { BoardDefinition } from "../boards";
 import { getStartingPositions } from "../boards";
 import { getOrthogonalNeighbors, getGridDistance, positionKey } from "../geometry";
 import { opposingPlayer } from "../matchRules";
+import { getStartingTerritories } from "../territory";
 import type { Monster, PlacedMonster, PlayerId, Position } from "../../types/GameTypes";
 import { livingMonsters } from "./common";
 import type { StrategicSnapshot } from "./types";
@@ -254,12 +255,22 @@ export function analyzeTerritory(snapshot: StrategicSnapshot): TerritorialAnalys
     const starts = getStartingPositions(snapshot.board);
     const own = livingMonsters(snapshot, snapshot.currentPlayer);
     const opponent = livingMonsters(snapshot, opposingPlayer(snapshot.currentPlayer));
+    const startingCells = getStartingTerritories(snapshot.board, snapshot.startingTerritory);
+    const startingKeys = {
+        1: new Set(startingCells[1].map(positionKey)),
+        2: new Set(startingCells[2].map(positionKey)),
+    };
     const controlledCells = { 1: 0, 2: 0 } as Record<PlayerId, number>;
     const territorialScore = { 1: 0, 2: 0 } as Record<PlayerId, number>;
     let contestedCells = 0;
     for (const cell of graph.cells) {
-        const ownDistance = distanceToClosest(cell, own);
-        const enemyDistance = distanceToClosest(cell, opponent);
+        const key = positionKey(cell);
+        const ownDistance = startingKeys[snapshot.currentPlayer].has(key)
+            ? 0
+            : distanceToClosest(cell, own);
+        const enemyDistance = startingKeys[opposingPlayer(snapshot.currentPlayer)].has(key)
+            ? 0
+            : distanceToClosest(cell, opponent);
         const closest = Math.min(ownDistance, enemyDistance);
         if (!Number.isFinite(closest)) continue;
         const staticValue =
@@ -409,6 +420,7 @@ function createContextSignature(snapshot: StrategicSnapshot): string {
                 .sort(),
         ],
         player: snapshot.currentPlayer,
+        startingTerritory: snapshot.startingTerritory === true,
         turn: snapshot.turn,
         maxTurns: snapshot.maxTurns ?? null,
         health: snapshot.health,

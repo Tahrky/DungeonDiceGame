@@ -2,6 +2,7 @@ import { getStartingPositions } from "../game/boards";
 import { createTerritoryExpansionScorer } from "../game/botPlacement";
 import { DEFAULT_BOT_STRATEGY_WEIGHTS, chooseBotObjective } from "../game/botStrategy";
 import { getGridDistance } from "../game/geometry";
+import { getPlayerTerritory } from "../game/territory";
 import { opposingPlayer } from "../game/matchRules";
 import { getMovementPathMap } from "../game/monsterActions";
 import { createMovementOptions } from "./movementOptions";
@@ -401,7 +402,12 @@ export function createMctsProgressionScoreAdjustment(
         enemyPositions,
         starts[player],
     );
-    const ownedCells = getPlayerMonsters(context.state, player).flatMap(({ cells }) => cells);
+    const ownedCells = getPlayerTerritory(
+        context.board,
+        context.state.monsters,
+        player,
+        context.state.startingTerritory,
+    );
     const scoreExpansion = createTerritoryExpansionScorer(
         player,
         ownedCells,

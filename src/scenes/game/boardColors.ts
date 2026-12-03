@@ -12,3 +12,11 @@ export function adjustColor(color: number, factor: number): number {
     const blue = Math.min(255, Math.round((color & 0xff) * factor));
     return (red << 16) | (green << 8) | blue;
 }
+
+export function blendColor(base: number, overlay: number, opacity: number): number {
+    const channel = (shift: number) =>
+        Math.round(
+            ((base >> shift) & 0xff) * (1 - opacity) + ((overlay >> shift) & 0xff) * opacity,
+        );
+    return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+}

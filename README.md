@@ -42,6 +42,22 @@ dissipe les effets de statut de la cible. `highAltitude: true` réserve le monst
 distance ou aux attaques des monstres volants; `flying: true` seul ne protège pas des attaques au
 corps à corps.
 
+L’option **Pré-déployer une zone de départ** est cochée par défaut. Chaque joueur commence avec
+une zone de sa couleur : 5 cases sur la ligne de sa base, 5 sur la suivante vers le centre et
+3 sur la troisième (13 avec la base). Les cases autour de la base fonctionnent comme le territoire
+déployé : déplacement et chevauchement des motifs alliés autorisés, déploiement adverse interdit.
+Aucun monstre ni coût d’invocation n’est ajouté. Les bots et leurs simulations utilisent ces zones
+pour étendre leur réseau et évaluer leurs positions défensives. Les cases hors plateau ou bloquées
+sont exclues. Les anciennes parties sauvegardées conservent leur territoire d’origine.
+
+Au survol d’un monstre allié ou adverse, une zone gris clair indique sa portée offensive maximale :
+déplacements autorisés par le terrain, puis attaque portant le plus loin (distance en cases,
+zone d’effet comprise). Cette indication ignore les dés, les recharges et les actions déjà
+dépensées ; elle ne garantit pas qu’une attaque soit immédiatement jouable. Les sorts ciblant
+uniquement les alliés sont exclus. Pendant une invocation, la même zone est calculée depuis
+la case de monstre la plus proche du pointeur dans le motif, en incluant le futur territoire.
+Les couleurs de placement, d’attaque et de déplacement restent prioritaires.
+
 Dans **Options → Effacer les données locales**, confirmez pour supprimer les réglages, le deck et
 les sauvegardes de parties et simulations, puis recharger les valeurs de la version servie.
 Fermez d’abord les autres onglets du jeu. Cette action ne met pas à jour le dépôt Git et ne vide

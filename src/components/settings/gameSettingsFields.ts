@@ -25,6 +25,7 @@ export type ToggleSettingKey =
     | "allowBaseAttackOnSummonTurn"
     | "removeInvocationDiceWhenNoMonsters"
     | "protectFirstDeployment"
+    | "startingTerritory"
     | "randomBoard"
     | "testBoard";
 
@@ -87,6 +88,10 @@ export const TOGGLE_SETTINGS: readonly {
     {
         key: "protectFirstDeployment",
         label: "Préserver une zone de premier déploiement pour chaque joueur",
+    },
+    {
+        key: "startingTerritory",
+        label: "Pré-déployer une zone de départ à la couleur de chaque joueur (5 / 5 / 3 cases)",
     },
     { key: "randomBoard", label: "Choisir un plateau prédéfini aléatoire à chaque partie" },
     { key: "testBoard", label: "Utiliser le plateau de test compact (11 × 7)" },

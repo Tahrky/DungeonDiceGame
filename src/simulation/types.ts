@@ -516,6 +516,7 @@ export interface DecisionTraceSnapshot {
         monstersKilledForVictory: number;
         allowBaseAttackOnSummonTurn: boolean;
         protectFirstDeployment?: boolean;
+        startingTerritory?: boolean;
         completeAttackPhases?: boolean;
         broaderAttackCandidates?: boolean;
         movementAttackCombos?: boolean;

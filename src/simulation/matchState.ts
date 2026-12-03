@@ -27,6 +27,7 @@ export interface MatchState {
     debug?: boolean;
     recordHistory?: boolean;
     protectFirstDeployment?: boolean;
+    startingTerritory?: boolean;
     completeAttackPhases?: boolean;
     broaderAttackCandidates?: boolean;
     movementAttackCombos?: boolean;
@@ -314,6 +315,7 @@ export function createStrategicSnapshot(
 ): StrategicSnapshot {
     return {
         board,
+        startingTerritory: state.startingTerritory,
         ...(state.obstacles?.length
             ? { blockedCells: state.obstacles.map(({ position }) => position) }
             : {}),

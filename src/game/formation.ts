@@ -1,6 +1,7 @@
 import type { BoardDefinition } from "./boards";
 import { getFacingFromMovement, getGridDistance } from "./monsterActions";
 import type { Facing, PlacedMonster, PlayerId, Position } from "../types/GameTypes";
+import { getStartingTerritories } from "./territory";
 
 const behind: Record<Facing, Position> = {
     east: { x: -1, y: 0 },
@@ -14,6 +15,7 @@ export function createFormationScorer(
     monsters: readonly PlacedMonster[],
     player: PlayerId,
     base: Position,
+    startingTerritory = false,
 ) {
     const index = ({ x, y }: Position) =>
         x >= 0 && y >= 0 && x < board.width && y < board.height ? y * board.width + x : -1;
@@ -22,6 +24,10 @@ export function createFormationScorer(
     const facing = player === 1 ? "east" : "west";
     const territory = new Uint8Array(board.width * board.height);
     const occupied = new Uint8Array(territory.length);
+    const startingCells = getStartingTerritories(board, startingTerritory);
+    for (const owner of [1, 2] as const) {
+        for (const cell of startingCells[owner]) territory[index(cell)] = owner;
+    }
     const entrances = [
         { x: base.x - 1, y: base.y },
         { x: base.x + 1, y: base.y },

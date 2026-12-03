@@ -2,7 +2,8 @@ import { getStartingPositions } from "../boards";
 import { DEFAULT_BOT_STRATEGY_WEIGHTS, type BotProfile, type BotTactic } from "../botStrategy";
 import { getGridDistance, positionKey } from "../geometry";
 import { opposingPlayer } from "../matchRules";
-import type { DiceReserve, PlacedMonster } from "../../types/GameTypes";
+import { getPlayerTerritory } from "../territory";
+import type { DiceReserve, PlacedMonster, PlayerId } from "../../types/GameTypes";
 import { getStrategicBoard, livingMonsters } from "./common";
 import { getOffenseValue, getSupportValue } from "./monsterValue";
 import { getRouteCoverage } from "./routeCoverage";
@@ -42,8 +43,16 @@ function getArmyValue(
     );
 }
 
-function countTerritory(monsters: readonly PlacedMonster[]): number {
-    return new Set(monsters.flatMap((monster) => monster.cells.map(positionKey))).size;
+function countTerritory(
+    snapshot: StrategicSnapshot,
+    monsters: readonly PlacedMonster[],
+    player: PlayerId,
+): number {
+    return new Set(
+        getPlayerTerritory(snapshot.board, monsters, player, snapshot.startingTerritory).map(
+            positionKey,
+        ),
+    ).size;
 }
 
 function countResources(reserve: DiceReserve): number {
@@ -98,7 +107,8 @@ export function evaluateStrategicState(snapshot: StrategicSnapshot): number {
     const armyScore = getArmyValue(own, weights) - getArmyValue(enemies, weights);
     const eliminationScore =
         own.length === 0 ? -35 : enemies.length === 0 ? 35 : (own.length - enemies.length) * 2;
-    const territoryScore = (countTerritory(own) - countTerritory(enemies)) * 0.8;
+    const territoryScore =
+        (countTerritory(snapshot, own, player) - countTerritory(snapshot, enemies, opponent)) * 0.8;
     const routeScore =
         getRouteCoverage(enemies, own, starts[player], routeBoard) -
         getRouteCoverage(own, enemies, starts[opponent], routeBoard);

@@ -162,6 +162,7 @@ export function createTrainingFingerprint(
         allowBaseAttackOnSummonTurn: configuration.allowBaseAttackOnSummonTurn,
         removeInvocationDiceWhenNoMonsters: configuration.removeInvocationDiceWhenNoMonsters,
         protectFirstDeployment: configuration.protectFirstDeployment,
+        startingTerritory: configuration.startingTerritory,
         maxMonstersPerPlayer: configuration.maxMonstersPerPlayer,
         maxSummonsPerMonster: configuration.maxSummonsPerMonster,
         monstersKilledForVictory: configuration.monstersKilledForVictory,

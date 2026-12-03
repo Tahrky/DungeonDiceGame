@@ -1,6 +1,8 @@
 import { GameSceneInitialization } from "./GameSceneInitialization";
 import { isRemoteGameCommand } from "./GameSceneProtocol";
 import Phaser from "phaser";
+import { getMaximumAttackReach } from "../game/attackReach";
+import { isSamePosition } from "../game/geometry";
 import type { GameHudActions } from "./game/GameHud";
 import type { BoardHeightChange, Monster, RemoteGameCommand } from "../types/GameTypes";
 
@@ -13,10 +15,26 @@ export class GameScene extends GameSceneInitialization {
         });
 
         this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
+            const previousCell = this.hoveredCell;
+            const previousLock = this.lockedPreviewCell;
             const worldPosition = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
             this.updatePlacementPreviewLock(worldPosition);
-            this.hoveredCell = this.boardView.worldToGrid(worldPosition);
+            this.hoveredCell = this.boardView.isPointerOverBoard(worldPosition)
+                ? this.boardView.worldToGrid(worldPosition)
+                : null;
             this.updateTooltip(pointer, this.hoveredInvocationMonster);
+            if (
+                previousLock !== this.lockedPreviewCell ||
+                (previousCell === null) !== (this.hoveredCell === null) ||
+                (previousCell &&
+                    this.hoveredCell &&
+                    !isSamePosition(previousCell, this.hoveredCell))
+            )
+                this.drawBoard();
+        });
+
+        this.input.on("gameout", () => {
+            this.hoveredCell = null;
             this.drawBoard();
         });
 
@@ -272,6 +290,14 @@ export class GameScene extends GameSceneInitialization {
                 this.getAttackRangeCells(attackerId, attackIndex),
             getAttackPreview: (attackerId, attackIndex, targetPosition) =>
                 this.getAttackPreviewCells(attackerId, attackIndex, targetPosition),
+            getMaximumAttackReach: (monster) =>
+                getMaximumAttackReach(
+                    this.board,
+                    this.placedMonsters,
+                    this.obstacles,
+                    monster,
+                    this.gameConfiguration.startingTerritory,
+                ),
         });
     }
 }

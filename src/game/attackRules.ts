@@ -176,6 +176,15 @@ export function isReachableAttackZone(
     ) {
         return false;
     }
+    return isAttackZoneVisible(context, attacker, attack, { target, cells });
+}
+
+export function isAttackZoneVisible(
+    context: Pick<AttackContext, "obstacles" | "monsters">,
+    attacker: PlacedMonster,
+    attack: MonsterAttack,
+    { target }: AttackZoneOption,
+): boolean {
     if (
         attack.hitsAllies ||
         attack.movesToZone ||

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCustomBoard, getStartingPositions } from "../src/game/boards";
 import { DEFAULT_BOT_STRATEGY_WEIGHTS, chooseBotObjective } from "../src/game/botStrategy";
 import { createTerritoryExpansionScorer } from "../src/game/botPlacement";
+import { getPlayerTerritory } from "../src/game/territory";
 import { getDefaultGameConfiguration } from "../src/game/gameConfiguration";
 import { createPlacedMonster } from "../src/game/monsterActions";
 import { createMatchRandomStreams } from "../src/game/random";
@@ -266,7 +267,9 @@ describe("recherche MCTS", () => {
         const territoryOnly =
             createTerritoryExpansionScorer(
                 1,
-                getPlayerMonsters(context.state, 1).flatMap(({ cells }) => cells),
+                getPlayerTerritory(
+                    context.board, context.state.monsters, 1, context.state.startingTerritory,
+                ),
                 starts[1],
                 objective,
             )(summon.placement.cells) *

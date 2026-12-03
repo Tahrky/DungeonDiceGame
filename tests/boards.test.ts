@@ -12,8 +12,43 @@ import {
     parseBoardDefinition,
     resolveBoardSelection,
 } from "../src/game/boards";
+import { getStartingTerritories } from "../src/game/territory";
 
 describe("plateaux", () => {
+    it("pré-déploie les lignes 5 / 5 / 3 en miroir sans occuper la base", () => {
+        const board = getBoardPreset("wide-arena");
+        const zones = getStartingTerritories(board, true);
+        expect(zones[1]).toEqual([
+            { x: 0, y: 5 },
+            { x: 0, y: 6 },
+            { x: 0, y: 8 },
+            { x: 0, y: 9 },
+            { x: 1, y: 5 },
+            { x: 1, y: 6 },
+            { x: 1, y: 7 },
+            { x: 1, y: 8 },
+            { x: 1, y: 9 },
+            { x: 2, y: 6 },
+            { x: 2, y: 7 },
+            { x: 2, y: 8 },
+        ]);
+        expect(zones[2]).toEqual(zones[1].map(({ x, y }) => ({ x: 18 - x, y })));
+        expect(getStartingTerritories(board, false)).toEqual({ 1: [], 2: [] });
+    });
+
+    it("exclut les obstacles et les cases hors plateau des zones initiales", () => {
+        const blockedCells = [
+            { x: 1, y: 5 },
+            { x: 17, y: 5 },
+        ];
+        const board = createCustomBoard(19, 7, blockedCells);
+        const zones = getStartingTerritories(board, true);
+        for (const cells of Object.values(zones)) {
+            expect(cells.every((cell) => isBoardCell(board, cell))).toBe(true);
+        }
+        expect(zones[1]).not.toContainEqual(blockedCells[0]);
+        expect(zones[2]).not.toContainEqual(blockedCells[1]);
+    });
     it("fournit le plateau de test compact en 11 par 7", () => {
         expect(getTestBoard()).toMatchObject({
             width: 11,

@@ -100,6 +100,8 @@ export function validateDecisionSnapshot(snapshot: DecisionTraceSnapshot): void 
     if (
         !board ||
         !parseSavedMatchConfiguration(snapshot.configuration) ||
+        (snapshot.state.startingTerritory !== undefined &&
+            typeof snapshot.state.startingTerritory !== "boolean") ||
         (snapshot.player !== 1 && snapshot.player !== 2) ||
         (snapshot.state.startingPlayer !== 1 && snapshot.state.startingPlayer !== 2) ||
         snapshot.player !== snapshot.state.currentPlayer ||
@@ -230,7 +232,8 @@ export function restoreDecisionPosition(
     ) {
         throw new RangeError("La seed de continuation doit être un entier non signé de 32 bits.");
     }
-    const configuration = structuredClone(snapshot.configuration);
+    const configuration = parseSavedMatchConfiguration(snapshot.configuration);
+    if (!configuration) throw new Error("La configuration de l’instantané est invalide.");
     const board = structuredClone(snapshot.board);
     const streams =
         continuationSeed === undefined

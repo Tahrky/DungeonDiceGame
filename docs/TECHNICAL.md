@@ -158,7 +158,7 @@ navigateur. Les autres données du site ne sont pas supprimées.
 | Donnée        | Stockage navigateur          | Détail                                                |
 | ------------- | ---------------------------- | ----------------------------------------------------- |
 | Deck          | `dungeon-dice.deck`          | Nombre configuré d’identifiants de monstres distincts |
-| Configuration | `dungeon-dice.configuration` | Configuration versionnée (`version: 9`)               |
+| Configuration | `dungeon-dice.configuration` | Configuration versionnée (`version: 10`)              |
 
 Si une valeur locale est absente, illisible ou invalide, le jeu utilise le deck ou la configuration
 par défaut. La configuration détermine notamment le nombre de dés, les points de vie de départ,

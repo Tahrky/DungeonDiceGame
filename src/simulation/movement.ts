@@ -243,7 +243,13 @@ function chooseMovement(context: MovementContext, monster: PlacedMonster): Movem
         (assignment) => assignment.monsterId === monster.id,
     );
     const { roleObjective, objectives } = chooseObjectives(context, monster, role, enemyPositions);
-    const formation = createFormationScorer(board, state.monsters, player, starts[player]);
+    const formation = createFormationScorer(
+        board,
+        state.monsters,
+        player,
+        starts[player],
+        state.startingTerritory,
+    );
     const guardingGate = isGuardingGate(context, formation, monster, enemyPositions);
     if (guardingGate && !state.movementAttackCombos) {
         recordGuardDecision(state, player, monster.id);

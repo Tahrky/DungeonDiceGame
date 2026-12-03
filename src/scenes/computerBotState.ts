@@ -80,6 +80,7 @@ export function createComputerBotContext(input: ComputerBotStateInput): PlayerTu
         },
         allowBaseAttackOnSummonTurn: input.configuration.allowBaseAttackOnSummonTurn,
         protectFirstDeployment: input.configuration.protectFirstDeployment,
+        startingTerritory: input.configuration.startingTerritory,
         strategyWeights,
         winner: null,
         finishReason: "turnLimit",

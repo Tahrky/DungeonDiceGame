@@ -41,5 +41,6 @@ export interface GameViewState {
     actionHistoryScrollOffset: number;
     hoveredCell: Position | null;
     startingPositions: Record<PlayerId, Position>;
+    startingTerritories?: Record<PlayerId, readonly Position[]>;
     boardOrigin: Position;
 }
